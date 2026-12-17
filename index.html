@@ -1623,6 +1623,8 @@ function saveExpense(){ const D=S.draft, amt=+D.amt||0; if(amt<=0){ toast("Enter
   save("a"+y); S.y=y; closeDlg(); toast("Expense saved"); render(); }
 /* ---------- client confirmation PDF ---------- */
 const DEF_PHOTO_TERMS="Photographer details are shared only as a reference. Photoshoot charges, payment and all other terms are settled directly between the hotel and the photographer. StayVize does not collect any payment for the photoshoot and is not responsible for the photographer's service, quality or timelines.";
+const DEF_REF_TERMS="These contacts are shared only as a reference. Their charges, payment and all other terms are settled directly between the hotel and them. StayVize does not collect any payment for their services and is not responsible for their work, quality or timelines.";
+function refLines(D){ const R=[]; if(D.ph&&(D.phName||D.phPhone)) R.push("Photographer: "+[D.phName,D.phPhone].filter(Boolean).join(", ")); (D.refs||[]).forEach(id=>{ const v=(S.cfg.vendors||[]).find(x=>x.id===id); if(v) R.push((v.type||"Reference")+": "+[v.name,v.city&&"("+v.city+")"].filter(Boolean).join(" ")+(v.phone?", "+v.phone:"")); }); return R; }
 const isOTA=t=>/\bOTA\b|photo/i.test(String(t||""));
 function photoLines(){ const C=S.cfg.company; if(!C.photoName&&!C.photoPhone) return null; return {who:[C.photoName,C.photoPhone].filter(Boolean).join(", "),terms:C.photoTerms||DEF_PHOTO_TERMS}; }
 function cfDisc(rate,d){ d=String(d||"").trim(); if(!d) return 0; const v=parseFloat(d.replace(/[^\d.]/g,""))||0; const off=/%$/.test(d)?rate*v/100:v; return Math.min(rate,Math.max(0,Math.round(off*100)/100)); }
@@ -1631,7 +1633,7 @@ function confDialog(cid){ const c=S.cfg.clients.find(x=>x.id===cid); if(!c) retu
   const D=S.cf; openDlg(`<h2>Service confirmation – ${esc(c.name)}</h2><p class="note">Tick the services agreed and set the rates for this client. Discount: type an amount (300) or a percent (10%). The PDF shows the normal rate, the discount and the final charge, with a signature block for both sides.</p><div class="form"><label class="f">Effective from<input class="in" type="date" data-cfd value="${esc(D.date)}"></label></div>
   <div class="tablewrap" style="border-radius:10px;margin-top:10px"><table style="min-width:0"><thead><tr><th></th><th class="l">Service</th><th>Rate</th><th>Discount</th></tr></thead><tbody>${S.cfg.services.map(s=>`<tr><td><input type="checkbox" data-cfc="${esc(s.id)}" aria-label="Include"></td><td class="l">${esc(s.name)}<br><span class="note">${esc(s.unit||"")}</span></td><td style="white-space:nowrap"><input class="in" style="width:96px" type="number" min="0" step="any" data-cfr="${esc(s.id)}" value="${s.rate}"> ${s.basis==="pct"?"% of net revenue":"₹"}</td><td>${s.basis==="pct"?'<span class="note">Lower the % instead</span>':`<input class="in" style="width:90px" type="text" data-cfx="${esc(s.id)}" placeholder="₹ or %" aria-label="Discount">`}</td></tr>`).join("")}</tbody></table></div>
   <label class="f" style="margin-top:10px">Terms (editable)<textarea class="in" style="min-height:130px" data-cft>${esc(D.terms)}</textarea></label>
-  <div class="card" style="margin:12px 0 0;padding:12px"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-cfp="ph" ${D.ph?"checked":""}> Add photographer reference</label><div class="form" style="margin-top:8px"><label class="f">Photographer name<input class="in" type="text" data-cfp="phName" value="${esc(D.phName)}"></label><label class="f">Photographer phone<input class="in" type="text" data-cfp="phPhone" value="${esc(D.phPhone)}"></label></div><label class="f" style="margin-top:8px">Condition<textarea class="in" style="min-height:70px" data-cfp="phTerms">${esc(D.phTerms)}</textarea></label></div><div class="pick" style="margin-top:14px;justify-content:flex-end">${hc("Close","closedlg2","alt")}${hc("Download PDF","confpdf")}</div>`,"720px"); }
+  <div class="card" style="margin:12px 0 0;padding:12px"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-cfp="ph" ${D.ph?"checked":""}> Add photographer reference</label><div class="form" style="margin-top:8px"><label class="f">Photographer name<input class="in" type="text" data-cfp="phName" value="${esc(D.phName)}"></label><label class="f">Photographer phone<input class="in" type="text" data-cfp="phPhone" value="${esc(D.phPhone)}"></label></div><div style="margin-top:10px"><b style="font-size:13px">Other references</b> <span class="note">(CA, designer, supplier… from Client work → Vendors)</span><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${(S.cfg.vendors||[]).filter(v=>v.name&&!(v.type==="Photographer"&&v.name===D.phName)).map(v=>`<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-cfref="${esc(v.id)}" ${(D.refs||[]).includes(v.id)?"checked":""}> ${esc(v.name)} <span class="note">${esc(v.type||"")}${v.city?", "+esc(v.city):""}</span></label>`).join("")||'<span class="note">No vendors yet. Add them under Client work → Vendors to pick them here.</span>'}</div></div><label class="f" style="margin-top:8px">Condition printed with the references<textarea class="in" style="min-height:70px" data-cfp="phTerms">${esc(D.phTerms)}</textarea></label></div><div class="pick" style="margin-top:14px;justify-content:flex-end">${hc("Close","closedlg2","alt")}${hc("Download PDF","confpdf")}</div>`,"720px"); }
 function confPDF(){ if(!pdfOK()){ toast("PDF engine is not available"); return; } const D=S.cf, C=S.cfg.company, cl=S.cfg.clients.find(x=>x.id===D.client), sel=S.cfg.services.filter(s=>D.items[s.id]&&D.items[s.id].on); if(!sel.length){ toast("Tick at least one service"); return; }
   const doc=newDoc(); let y=pdfHead(doc,"SERVICE CONFIRMATION",fmtDate(D.date)); doc.setTextColor(18,38,63); doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.text("To: "+cl.name,10,y); y+=5; doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(71,85,105); [cl.person&&"Attn: "+cl.person,cl.address,cl.city,cl.gstin&&"GSTIN: "+cl.gstin].filter(Boolean).forEach(t=>{ doc.splitTextToSize(String(t),190).forEach(l=>{ doc.text(l,10,y); y+=4.2; }); }); y+=3;
   doc.setFontSize(9.5); const intro=doc.splitTextToSize("Thank you for choosing "+C.name+". This confirms the services agreed between "+(C.legalName||C.name)+" and "+cl.name+", with effect from "+fmtDate(D.date)+", on the rates below.",190); doc.setFontSize(9.5); doc.setTextColor(18,38,63); doc.text(intro,10,y,{lineHeightFactor:1.5}); y+=intro.length*5.2+3;
@@ -1640,7 +1642,7 @@ function confPDF(){ if(!pdfOK()){ toast("PDF engine is not available"); return; 
   doc.autoTable({startY:y,head:[anyD?["#","Service","What it covers","Normal rate","Discount","Your charge"]:["#","Service","What it covers","Charge"]],body,theme:"grid",styles:{font:"helvetica",fontSize:8.5,cellPadding:2.2,lineColor:[226,232,238],lineWidth:.1,textColor:[18,38,63],valign:"top"},headStyles:{fillColor:[18,38,63],textColor:255},columnStyles:anyD?{0:{cellWidth:8,halign:"center"},1:{cellWidth:38,fontStyle:"bold"},3:{cellWidth:30},4:{cellWidth:26,textColor:[17,154,147]},5:{cellWidth:32,fontStyle:"bold"}}:{0:{cellWidth:8,halign:"center"},1:{cellWidth:48,fontStyle:"bold"},3:{cellWidth:42}},margin:{left:10,right:10}});
   if(anyD&&totOff>0){ const yy=doc.lastAutoTable.finalY+5; doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(17,154,147); doc.text("Total discount on fixed charges: Rs "+fN(totOff)+" (from Rs "+fN(totStd)+" to Rs "+fN(totStd-totOff)+")",200,yy,{align:"right"}); doc.lastAutoTable.finalY=yy; }
   y=doc.lastAutoTable.finalY+7; doc.setFont("helvetica","bold"); doc.setFontSize(8); doc.setTextColor(176,141,87); doc.text("TERMS",10,y); y+=5; doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(71,85,105); const TL=doc.splitTextToSize(D.terms,190); TL.forEach(l=>{ if(y>278){ doc.addPage(); y=20; } doc.text(l,10,y); y+=4.6; }); y+=6;
-  if(D.ph&&(D.phName||D.phPhone)){ const PL=doc.splitTextToSize(D.phTerms||DEF_PHOTO_TERMS,180); if(y+16+PL.length*4.3>278){ doc.addPage(); y=20; } doc.setFillColor(250,246,238); doc.roundedRect(10,y-4,190,13+PL.length*4.3,2,2,"F"); doc.setFont("helvetica","bold"); doc.setFontSize(8); doc.setTextColor(176,141,87); doc.text("PHOTOGRAPHER (REFERENCE ONLY)",15,y+1); doc.setFontSize(9); doc.setTextColor(18,38,63); doc.text([D.phName,D.phPhone].filter(Boolean).join("   |   "),15,y+6); doc.setFont("helvetica","italic"); doc.setFontSize(8); doc.setTextColor(71,85,105); PL.forEach((l,i)=>doc.text(l,15,y+11+i*4.3)); y+=13+PL.length*4.3+6; doc.setFont("helvetica","normal"); }
+  const RL=refLines(D); if(RL.length){ const onlyPh=RL.length===1&&D.ph&&(D.phName||D.phPhone); const PL=doc.splitTextToSize(D.phTerms||(onlyPh?DEF_PHOTO_TERMS:DEF_REF_TERMS),180); doc.setFontSize(9); const NL=[]; RL.forEach(r=>doc.splitTextToSize(onlyPh?[D.phName,D.phPhone].filter(Boolean).join("   |   "):r,180).forEach(l=>NL.push(l))); const bh=9+NL.length*4.6+PL.length*4.3; if(y+bh+4>278){ doc.addPage(); y=20; } doc.setFillColor(250,246,238); doc.roundedRect(10,y-4,190,bh,2,2,"F"); doc.setFont("helvetica","bold"); doc.setFontSize(8); doc.setTextColor(176,141,87); doc.text(onlyPh?"PHOTOGRAPHER (REFERENCE ONLY)":"REFERENCES (FOR YOUR CONVENIENCE ONLY)",15,y+1); doc.setFontSize(9); doc.setTextColor(18,38,63); NL.forEach((l,i)=>doc.text(l,15,y+6+i*4.6)); const ty=y+6+NL.length*4.6; doc.setFont("helvetica","italic"); doc.setFontSize(8); doc.setTextColor(71,85,105); PL.forEach((l,i)=>doc.text(l,15,ty+i*4.3)); y+=bh+6; doc.setFont("helvetica","normal"); }
   y+=4; if(y>235){ doc.addPage(); y=25; } doc.setDrawColor(18,38,63); doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(18,38,63); doc.text("For "+(C.legalName||C.name),10,y); const AC=doc.splitTextToSize("Accepted for "+cl.name,86); doc.text(AC,112,y); y+=16+AC.length*4.2; doc.line(10,y,90,y); doc.line(112,y,198,y); doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.text("Authorised signatory: "+C.signatory,10,y+4.5); doc.text("Name, signature and date",112,y+4.5);
   const H=297; for(let p=1;p<=doc.getNumberOfPages();p++){ doc.setPage(p); doc.setFillColor(18,38,63); doc.rect(0,H-9,210,9,"F"); doc.setFont("helvetica","normal"); doc.setFontSize(7); doc.setTextColor(255,255,255); doc.text([(C.name||"").toUpperCase(),C.tagline,C.phone,C.accountsEmail,C.infoEmail,C.website].filter(Boolean).join("  |  "),105,H-3.6,{align:"center"}); } pdfSave(doc,"Confirmation_"+cl.name.replace(/[^\w]+/g,"_")+".pdf"); }
 /* ---------- send invoice ---------- */
@@ -1802,7 +1804,7 @@ addEventListener("hashchange",()=>{ const h=location.hash.slice(1); if(RENDER[h]
 (function(){
 const DEF_OTAS=["MakeMyTrip","Goibibo","Booking.com","Agoda","Airbnb","Expedia","Cleartrip","EaseMyTrip","Yatra","Google Hotel Ads"];
 const OTA_ST=["Not started","In progress","Submitted","Live","Not needed"];
-const VEN_TYPES=["Photographer","Videographer","Designer","Freelancer","Printer","Other"];
+const VEN_TYPES=["Photographer","Videographer","Graphic designer","Interior designer","CA / Accountant","Lawyer","Web developer","Supplier","Printer","Freelancer","Other"];
 const DEF_ATERMS="1. Fees are exclusive of GST and other applicable taxes unless stated otherwise.\n2. Invoices are payable within the due date shown on each invoice. Services may be paused if payment is overdue by more than 15 days.\n3. Either party may end this agreement by giving written notice as stated above. Fees for the notice period remain payable.\n4. The hotel gives StayVize access to the OTA extranets, Google Business Profile and other accounts needed for the services. The hotel remains the owner of all its accounts, listings and data.\n5. StayVize will keep the hotel's information confidential and use it only to deliver the services.\n6. Third-party costs (OTA commissions, advertising spend, photoshoot and similar) are paid by the hotel directly and are not part of StayVize's fees.\n7. This agreement renews only when both parties confirm the renewal in writing.";
 const X=()=>{ const c=S.cfg; c.otaTrack=c.otaTrack||{}; c.agreements=c.agreements||[]; c.revfee=c.revfee||{}; c.vendors=c.vendors||[]; c.incentives=c.incentives||[]; c.incRule=c.incRule||{pct:10}; return c; };
 const otaNames=()=>(X().otaNames&&S.cfg.otaNames.length)?S.cfg.otaNames:DEF_OTAS;
@@ -1899,8 +1901,8 @@ function rfInvoice(cid,ym){ const r=rfRec(cid), e=r.m[ym]; if(!e||!(+e.nr>0)) re
 /* ---------- Vendors ---------- */
 function vVendors(){ const V=X().vendors, f=S.venF||"", q=(S.venQ||"").toLowerCase();
   const list=V.map((v,i)=>({v,i})).filter(({v})=>(!f||v.type===f)&&(!q||[v.name,v.city,v.phone,v.notes].join(" ").toLowerCase().includes(q)));
-  let h=head("Vendors and partners","Photographers and other people you refer to hotels. They are only a reference: hotels pay them directly.",xsel('data-xf="venf"',[["","All types"]].concat(VEN_TYPES),f,"Type",150)+`<input class="in" type="search" data-xf="venq" value="${esc(S.venQ||"")}" placeholder="Search name or city" style="width:180px" aria-label="Search">`+xb("Add vendor","venadd"));
-  if(!V.length) return h+'<div class="card empty">No vendors yet. Add the photographers you work with, city-wise.</div>';
+  let h=head("Vendors and references","Photographers, CAs, designers, suppliers and other people you refer to hotels. Tick them on a service confirmation to share them; they are only a reference and hotels pay them directly.",xsel('data-xf="venf"',[["","All types"]].concat(VEN_TYPES),f,"Type",150)+`<input class="in" type="search" data-xf="venq" value="${esc(S.venQ||"")}" placeholder="Search name or city" style="width:180px" aria-label="Search">`+xb("Add vendor","venadd"));
+  if(!V.length) return h+'<div class="card empty">No vendors yet. Add the photographers, CAs, designers and suppliers you refer to hotels, city-wise.</div>';
   h+=`<div class="tablewrap"><table><thead><tr><th class="l">Name</th><th>Type</th><th class="l">City</th><th class="l">Phone</th><th class="l">Email</th><th>Usual rate ₹</th><th class="l">Notes</th><th></th></tr></thead><tbody>${list.map(({v,i})=>{ const a=`data-xv="${i}"`; return `<tr><td>${xin(a+' data-xk="name"',v.name,"text",150,"Name")}</td><td>${xsel(a+' data-xk="type"',VEN_TYPES,v.type,"Type",130)}</td><td>${xin(a+' data-xk="city"',v.city,"text",110,"City")}</td><td>${xin(a+' data-xk="phone"',v.phone,"tel",120,"Phone")}</td><td>${xin(a+' data-xk="email"',v.email,"email",160,"Email")}</td><td>${xin(a+' data-xk="rate"',v.rate,"text",100,"Rate")}</td><td>${xin(a+' data-xk="notes"',v.notes,"text",200,"Notes")}</td><td style="white-space:nowrap">${v.phone?`<a class="btn alt sm" href="${esc(waLink(v.phone))}" target="_blank" rel="noopener">WhatsApp</a> `:""}${v.type==="Photographer"?xb("Use on documents","venuse","alt sm",`data-xi="${i}"`)+" ":""}${xb("Delete","vendel","danger sm",`data-xi="${i}"`)}</td></tr>`; }).join("")}</tbody></table></div>${list.length?"":'<p class="note">Nothing matches the filter.</p>'}`;
   return h; }
 
@@ -2290,6 +2292,127 @@ document.addEventListener("click",ev=>{ const t=ev.target.closest("[data-xp]"); 
     L.forEach(x=>{ if(S.cfg.recurring.some(r=>r.client===cid&&r.service===x.s.name&&r.active)) return; S.cfg.recurring.push({client:cid,service:x.s.name,desc:x.s.desc||"",basis:x.pct?"pct":"fixed",amt:x.net,nr:"",gst:B.gstOn?+B.gstRate||0:0,day:1,active:true,last:""}); n++; });
     save("cfg"); toast(n?n+" monthly item"+(n>1?"s":"")+" added to Recurring":"Already on Recurring"); return; }
 });
+})();
+
+/* ===== StayVize Desk: saved service confirmations (who was given what, and whether they signed) ===== */
+(function(){
+const CL=()=>{ S.cfg.confirmations=S.cfg.confirmations||[]; return S.cfg.confirmations; };
+const xb=(label,a,cls,extra)=>`<button class="btn ${cls||""}" data-xc2="${a}" ${extra||""} type="button">${label}</button>`;
+const cdisc=(r,d)=>{ d=String(d||"").trim(); if(!d) return 0; const v=parseFloat(d.replace(/[^\d.]/g,""))||0; const off=/%$/.test(d)?r*v/100:v; return Math.min(r,Math.max(0,Math.round(off*100)/100)); };
+const rs=n=>"₹"+Math.round(+n||0).toLocaleString("en-IN");
+
+/* record a confirmation every time its PDF is made (download, email or WhatsApp) */
+function record(){ const D=S.cf; if(!D||!D.client) return null; const sel=S.cfg.services.filter(s=>D.items[s.id]&&D.items[s.id].on); if(!sel.length) return null;
+  const items=sel.map(s=>({sid:s.id,name:s.name,unit:s.unit||"",basis:s.basis,rate:+D.items[s.id].rate||0,disc:String(D.items[s.id].disc||"")}));
+  const L=CL(); let r=D._cid&&L.find(x=>x.id===D._cid);
+  const snap={client:D.client,date:D.date,items,terms:D.terms,refs:(D.refs||[]).slice(),refNames:refLines(D),ph:!!D.ph,phName:D.phName||"",phPhone:D.phPhone||"",phTerms:D.phTerms||"",updated:new Date().toISOString(),by:S.user?S.user.name||S.user.login_id||"":""};
+  if(!r) r=L.find(x=>x.client===snap.client&&x.date===snap.date&&JSON.stringify(x.items)===JSON.stringify(items));
+  if(r){ Object.assign(r,snap); D._cid=r.id; } else { r=Object.assign({id:uid(),created:snap.updated,status:"Sent",signedOn:""},snap); L.unshift(r); D._cid=r.id; }
+  r.via=Array.from(new Set((r.via||[]).concat(S._cap?["shared"]:["pdf"])));
+  save("cfg"); return r; }
+const _pdf=confPDF; confPDF=function(){ _pdf(); try{ record(); }catch(e){ console.error(e); } };
+
+/* open a saved confirmation again, with its services, rates and discounts filled in */
+function reopen(id){ const r=CL().find(x=>x.id===id); if(!r) return; confDialog(r.client); const D=S.cf; if(!D) return;
+  D._cid=r.id; D.date=r.date; D.terms=r.terms||D.terms; D.ph=r.ph; D.refs=(r.refs||[]).slice(); D.phName=r.phName; D.phPhone=r.phPhone; D.phTerms=r.phTerms||D.phTerms;
+  const q=sel=>document.querySelector(sel), setv=(sel,v)=>{ const e=q(sel); if(e) e.value=v; };
+  setv("[data-cfd]",r.date); setv("[data-cft]",D.terms);
+  r.items.forEach(it=>{ const s=S.cfg.services.find(x=>x.id===it.sid)||S.cfg.services.find(x=>x.name===it.name); if(!s||!D.items[s.id]) return; D.items[s.id]={on:true,rate:it.rate,disc:it.disc};
+    const c=q(`[data-cfc="${s.id}"]`); if(c) c.checked=true; setv(`[data-cfr="${s.id}"]`,it.rate); setv(`[data-cfx="${s.id}"]`,it.disc); });
+  const ph=q('[data-cfp="ph"]'); if(ph) ph.checked=!!D.ph; D.refs.forEach(v=>{ const e=q(`[data-cfref="${v}"]`); if(e) e.checked=true; }); setv('[data-cfp="phName"]',D.phName); setv('[data-cfp="phPhone"]',D.phPhone); setv('[data-cfp="phTerms"]',D.phTerms);
+  const h=document.querySelector("#dlg h2"); if(h) h.insertAdjacentHTML("afterend",`<p class="note" style="margin-top:-4px">Saved confirmation from ${fmtDate(r.date)}. Changes are saved again when you download, email or WhatsApp it.</p>`); }
+
+function totals(r){ let fixed=0, pct=[]; r.items.forEach(it=>{ if(it.basis==="pct") pct.push(it.rate+"%"); else fixed+=it.rate-cdisc(it.rate,it.disc); }); return {fixed,pct}; }
+function vConf(){ const L=CL(), f=S.cfF||"", list=L.filter(r=>!f||r.client===f);
+  const opts=[["","All clients"]].concat(S.cfg.clients.filter(c=>L.some(r=>r.client===c.id)).map(c=>[c.id,c.name]));
+  let h=head("Service confirmations","Every service confirmation given to a client: which services, at what rate and discount, and whether they have signed it. A confirmation is saved here when you download, email or WhatsApp its PDF.",`<select class="in" data-xc2f aria-label="Client">${opts.map(o=>`<option value="${esc(o[0])}" ${o[0]===f?"selected":""}>${esc(o[1])}</option>`).join("")}</select>`+xb("New confirmation","new",""));
+  const signed=L.filter(r=>r.status==="Signed").length;
+  h+=`<div class="tiles"><div class="tile"><span>Confirmations given</span><strong>${L.length}</strong></div><div class="tile good"><span>Signed by client</span><strong>${signed}</strong></div><div class="tile warn"><span>Waiting for signature</span><strong>${L.length-signed}</strong></div><div class="tile"><span>Clients covered</span><strong>${new Set(L.map(r=>r.client)).size}</strong></div></div>`;
+  if(!L.length) return h+'<div class="card empty">No confirmations saved yet. Make one from a client (Clients → Confirmation, or New confirmation above); it is saved here when you download, email or WhatsApp the PDF. Confirmations made before today were not saved by the Desk.</div>';
+  h+=`<div class="tablewrap"><table><thead><tr><th>Date</th><th class="l">Client</th><th class="l">Services</th><th>Fixed charges</th><th>Status</th><th></th></tr></thead><tbody>${list.map(r=>{ const t=totals(r); return `<tr><td>${fmtDate(r.date)}</td><td class="l"><b>${esc(clientName(r.client))}</b></td><td class="l" style="font-size:12.5px">${r.items.map(it=>esc(it.name)+(it.basis==="pct"?` (${it.rate}%)`:` (${rs(it.rate-cdisc(it.rate,it.disc))}${cdisc(it.rate,it.disc)?`, was ${rs(it.rate)}`:""})`)).join("<br>")}</td><td class="num">${t.fixed?rs(t.fixed):"-"}${t.pct.length?`<br><span class="note">+ ${t.pct.join(", ")} of revenue</span>`:""}</td><td><span class="pill ${r.status==="Signed"?"paid":"pend"}">${r.status==="Signed"?"Signed"+(r.signedOn?" "+fmtDate(r.signedOn):""):"Sent"}</span></td><td style="white-space:nowrap">${xb("Open","open","sm",`data-id="${esc(r.id)}"`)} ${r.status==="Signed"?xb("Mark not signed","unsign","alt sm",`data-id="${esc(r.id)}"`):xb("Mark signed","sign","alt sm",`data-id="${esc(r.id)}"`)} ${xb("Delete","del","danger sm",`data-id="${esc(r.id)}"`)}</td></tr>`; }).join("")}</tbody></table></div><p class="note">Open a confirmation to download it again, email or WhatsApp it, make the invoice, or add its monthly services to Recurring.</p>`;
+  return h; }
+
+Object.assign(RENDER,{confirmations:vConf});
+{ const k=VIEWS.findIndex(v=>v[0]==="otatrack"); VIEWS.splice(k<0?VIEWS.length:k,0,["confirmations","Confirmations","let"]); ROLE_VIEWS.accounts.push("confirmations"); }
+{ const h=location.hash.slice(1); if(h==="confirmations"&&S.view!==h) S.view=h; }
+/* clients page: show how many confirmations each client has */
+const _vc=RENDER.clients; RENDER.clients=function(){ const L=CL(); return _vc().replace(/(<button class="btn alt sm" data-ac="newinv" data-client="([^"]+)" type="button">Invoice<\/button>)/g,(m,b,id)=>{ const n=L.filter(r=>r.client===id).length; return n?b+` <button class="btn alt sm" data-xc2="list" data-id="${id}" type="button">Confirmations (${n})</button>`:b; }); };
+
+document.addEventListener("click",ev=>{ const t=ev.target.closest("[data-xc2]"); if(!t) return; const a=t.dataset.xc2, id=t.dataset.id, L=CL();
+  if(a==="open") return reopen(id);
+  if(a==="list"){ S.cfF=id; return go("confirmations"); }
+  if(a==="new"){ const c=S.cfF||(S.cfg.clients[0]||{}).id; if(!c){ toast("Add a client first"); return; } if(S.cfF) return confDialog(c);
+    openDlg(`<h2>New service confirmation</h2><label class="f">Client<select class="in" id="xc2-cl">${S.cfg.clients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select></label><div class="pick" style="margin-top:12px;justify-content:flex-end"><button class="btn" data-xc2="newgo" type="button">Next</button></div>`); return; }
+  if(a==="newgo"){ const c=document.getElementById("xc2-cl").value; closeDlg(); return confDialog(c); }
+  const r=L.find(x=>x.id===id); if(!r) return;
+  if(a==="sign"){ r.status="Signed"; r.signedOn=todayIso(); save("cfg"); toast("Marked as signed by the client"); return render(); }
+  if(a==="unsign"){ r.status="Sent"; r.signedOn=""; save("cfg"); return render(); }
+  if(a==="del"){ if(confirm_("Delete this saved confirmation? The client's copy is not affected.")){ L.splice(L.indexOf(r),1); save("cfg"); render(); } return; }
+});
+document.addEventListener("change",ev=>{ const t=ev.target; if(t.matches("[data-xc2f]")){ S.cfF=t.value; render(); return; }
+  if(t.matches("[data-cfref]")&&S.cf){ const id=t.dataset.cfref, R=S.cf.refs=S.cf.refs||[]; const k=R.indexOf(id); if(t.checked&&k<0) R.push(id); if(!t.checked&&k>=0) R.splice(k,1);
+    if(R.length&&(!S.cf.phTerms||S.cf.phTerms===DEF_PHOTO_TERMS)){ S.cf.phTerms=DEF_REF_TERMS; const e=document.querySelector('[data-cfp="phTerms"]'); if(e) e.value=DEF_REF_TERMS; } } });
+})();
+
+/* ===== StayVize Desk: one page per client – the whole deal at a glance ===== */
+(function(){
+const rs=n=>"₹"+Math.round(+n||0).toLocaleString("en-IN");
+const cdisc=(r,d)=>{ d=String(d||"").trim(); if(!d) return 0; const v=parseFloat(d.replace(/[^\d.]/g,""))||0; const off=/%$/.test(d)?r*v/100:v; return Math.min(r,Math.max(0,Math.round(off*100)/100)); };
+const sec=(t,body,act)=>`<div class="card" style="margin:0 0 12px;padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;font:750 14.5px/1.3 var(--font)">${t}</h3>${act||""}</div>${body}</div>`;
+const none=t=>`<p class="note" style="margin:0">${t}</p>`;
+function clientView(id){ const c=S.cfg.clients.find(x=>x.id===id); if(!c) return; S.cvId=id; const t=todayIso();
+  const confs=(S.cfg.confirmations||[]).filter(r=>r.client===id), last=confs[0];
+  const rec=(S.cfg.recurring||[]).filter(r=>r.client===id&&r.active!==false);
+  const ags=(S.cfg.agreements||[]).filter(a=>a.client===id&&!a.renewed);
+  const rf=S.cfg.revfee&&S.cfg.revfee[id];
+  const inv=invList().filter(i=>i.client===id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const live=inv.filter(i=>i.st!=="Cancelled"), billed=live.reduce((a,i)=>a+(+(i.c&&i.c.total)||0),0), due=live.reduce((a,i)=>a+Math.max(0,+i.bal||0),0), over=live.filter(i=>i.bal>0&&i.due&&i.due<t);
+  const pays=accAll("pay").filter(p=>p.client===id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const ota=S.cfg.otaTrack&&S.cfg.otaTrack[id];
+  const refs=Array.from(new Set(confs.flatMap(r=>r.refNames||[])));
+
+  // services now: from recurring, else from the latest confirmation
+  let svc=rec.length?rec.map(r=>`<li><b>${esc(r.service||r.desc||"Service")}</b> – ${r.basis==="pct"?esc(r.amt)+"% of net revenue":rs(r.amt)+" a month"}${+r.gst?` + GST ${r.gst}%`:""} <span class="note">(billed on day ${r.day||1})</span></li>`).join(""):"";
+  if(!svc&&last) svc=last.items.map(it=>{ const off=it.basis==="pct"?0:cdisc(it.rate,it.disc); return `<li><b>${esc(it.name)}</b> – ${it.basis==="pct"?it.rate+"% of net revenue":rs(it.rate-off)+(it.unit?" "+esc(it.unit):"")}${off?` <span class="note">(discount ${rs(off)} on ${rs(it.rate)})</span>`:""}</li>`; }).join("");
+  if(rf) svc+=`<li><b>Revenue management fee</b> – ${esc(rf.pct)}% of net revenue <span class="note">(on the Revenue fee sheet)</span></li>`;
+
+  const agHtml=ags.length?ags.map(a=>{ const st=!a.end?(a.signed?"Active":"Not signed"):a.end<t?"Expired":(a.end<=addDays(t,+a.remind||30)?"Renew soon":(a.signed?"Active":"Not signed")); const pc={Active:"paid","Renew soon":"pend",Expired:"bad","Not signed":"pend"}[st]; return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>${esc(a.title||"Service agreement")}</b> · ${fmtDate(a.start)||"-"} to ${fmtDate(a.end)||"open"}${a.fee?` · ${esc(a.fee)}`:""}</span><span class="pill ${pc}">${st}</span></div>`; }).join(""):none("No agreement saved.");
+
+  const confHtml=confs.length?confs.slice(0,4).map(r=>{ let fx=0; r.items.forEach(it=>{ if(it.basis!=="pct") fx+=it.rate-cdisc(it.rate,it.disc); }); return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line)"><span>${fmtDate(r.date)} · ${r.items.map(i=>esc(i.name)).join(", ")}${fx?` · <b>${rs(fx)}</b>`:""}</span><span><span class="pill ${r.status==="Signed"?"paid":"pend"}">${r.status==="Signed"?"Signed":"Sent"}</span> <button class="btn alt sm" data-xc2="open" data-id="${esc(r.id)}" type="button">Open</button></span></div>`; }).join("")+(confs.length>4?`<p class="note">+ ${confs.length-4} more on the Confirmations page</p>`:""):none("No confirmation saved yet.");
+
+  const invHtml=inv.length?`<div class="tablewrap" style="border-radius:10px"><table style="min-width:0"><thead><tr><th class="l">Invoice</th><th>Date</th><th>Amount</th><th>Balance</th><th>Status</th></tr></thead><tbody>${inv.slice(0,6).map(i=>`<tr class="click" data-open-inv="${esc(i.id)}" style="cursor:pointer"><td class="l"><b>${esc(i.no)}</b></td><td>${fmtDate(i.date)}</td><td class="num">${rs(i.c&&i.c.total)}</td><td class="num">${i.bal>0?rs(i.bal):"-"}</td><td><span class="pill ${i.st==="Paid"?"paid":i.st==="Overdue"?"bad":i.st==="Cancelled"?"none":"pend"}">${esc(i.st)}</span></td></tr>`).join("")}</tbody></table></div>${inv.length>6?`<p class="note">${inv.length-6} older invoices on the Invoices page.</p>`:""}`:none("No invoices yet.");
+
+  let otaHtml=none("Not on the OTA tracker.");
+  if(ota){ const names=(S.cfg.otaNames&&S.cfg.otaNames.length)?S.cfg.otaNames:Object.keys(ota.o); const act=names.filter(n=>ota.o[n]&&ota.o[n].st!=="Not needed"); const lv=act.filter(n=>ota.o[n].st==="Live");
+    otaHtml=`<p style="margin:0 0 6px"><b>${lv.length} of ${act.length} live</b>${lv.length?": "+lv.map(esc).join(", "):""}</p>${act.filter(n=>ota.o[n].st!=="Live").length?`<p class="note" style="margin:0">Pending: ${act.filter(n=>ota.o[n].st!=="Live").map(n=>esc(n)+" ("+esc(ota.o[n].st)+")").join(", ")}</p>`:""}`; }
+
+  const head2=`<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start"><div><h2 style="margin:0">${esc(c.name)}</h2><p class="note" style="margin:4px 0 0">${[c.person,c.phone,c.email,c.city].filter(Boolean).map(esc).join(" · ")||"Add contact details on the Clients page"}${c.gstin?" · GSTIN "+esc(c.gstin):""}</p></div>
+    <div class="pick" style="margin:0"><button class="btn sm" data-ac="newinv" data-client="${esc(id)}" type="button">New invoice</button><button class="btn alt sm" data-xcv="conf" type="button">Confirmation</button><button class="btn alt sm" data-xw="open" data-k="upd" data-id="${esc(id)}" type="button">WhatsApp</button>${typeof statementPDF==="function"?`<button class="btn alt sm" data-xcv="stmt" type="button">Statement PDF</button>`:""}</div></div>`;
+  const tiles=`<div class="tiles" style="margin:14px 0 12px"><div class="tile"><span>Billed so far</span><strong>${rs(billed)}</strong></div><div class="tile good"><span>Received</span><strong>${rs(pays.reduce((a,p)=>a+(+p.amt||0),0))}</strong></div><div class="tile ${due>0?"warn":""}"><span>Balance due</span><strong>${rs(due)}</strong></div><div class="tile ${over.length?"bad":""}"><span>Overdue invoices</span><strong>${over.length}</strong></div></div>`;
+  openDlg(head2+tiles+`<div class="cv-grid">`+
+    `<div>`+sec("Current deal",svc?`<ul style="margin:0;padding-left:18px;line-height:1.7">${svc}</ul>`:none("No services on Recurring or in a confirmation yet."))+
+    sec("Service confirmations",confHtml)+sec("Agreement",agHtml)+
+    sec("References given",refs.length?`<ul style="margin:0;padding-left:18px;line-height:1.7">${refs.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:none("None shared on a confirmation yet."))+`</div>`+
+    `<div>`+sec("Invoices",invHtml)+sec("Last payments",pays.length?pays.slice(0,4).map(p=>`<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${fmtDate(p.date)} · ${esc(p.mode||"")}${p.ref?" · "+esc(p.ref):""}</span><b>${rs(p.amt)}</b></div>`).join(""):none("No payments yet."))+
+    sec("OTA listings",otaHtml)+
+    sec("Deal notes",`<textarea class="in" data-xcvn style="min-height:90px;width:100%" placeholder="What you agreed on calls, special terms, next steps…">${esc(c.dealNotes||"")}</textarea><p class="note" style="margin:4px 0 0">Saved as you type. Only your team sees this.</p>`)+`</div></div>`+
+    `<div class="pick" style="margin-top:6px;justify-content:flex-end"><button class="btn alt" data-xcv="close" type="button">Close</button></div>`,"1060px"); }
+
+{ const st=document.createElement("style"); st.textContent=`.cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:820px){.cv-grid{grid-template-columns:1fr}}`; document.head.appendChild(st); }
+window.__svClient={open:clientView};
+
+/* entry points: Clients page and Confirmations page */
+const _vc=RENDER.clients; RENDER.clients=function(){ return _vc().replace(/(<button class="btn alt sm" data-ac="newinv" data-client="([^"]+)" type="button">Invoice<\/button>)/g,(m,b,id)=>`<button class="btn sm" data-xcv="open" data-id="${id}" type="button">View deal</button> `+b); };
+const _vf=RENDER.confirmations; if(_vf) RENDER.confirmations=function(){ return _vf().replace(/<td class="l"><b>([^<]*)<\/b><\/td>/g,(m,n)=>{ const c=S.cfg.clients.find(x=>esc(x.name)===n); return c?`<td class="l"><a href="#" data-xcv="open" data-id="${esc(c.id)}"><b>${n}</b></a></td>`:m; }); };
+
+document.addEventListener("click",ev=>{ const o=ev.target.closest("[data-open-inv]"); if(o){ closeDlg(); viewInvoice(o.dataset.openInv); return; }
+  const t=ev.target.closest("[data-xcv]"); if(!t) return; ev.preventDefault(); const a=t.dataset.xcv;
+  if(a==="open") return clientView(t.dataset.id);
+  if(a==="close"){ closeDlg(); return; }
+  if(a==="conf"){ closeDlg(); return confDialog(S.cvId); }
+  if(a==="stmt") return statementPDF(S.cvId);
+});
+let tmr; document.addEventListener("input",ev=>{ if(!ev.target.matches("[data-xcvn]")) return; const c=S.cfg.clients.find(x=>x.id===S.cvId); if(!c) return; c.dealNotes=ev.target.value; clearTimeout(tmr); tmr=setTimeout(()=>save("cfg"),600); });
 })();
 
 </script>
