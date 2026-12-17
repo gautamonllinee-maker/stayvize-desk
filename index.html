@@ -928,7 +928,7 @@ function vSettings(){
 const pdfOK=()=>!!(window.jspdf&&window.jspdf.jsPDF);
 const newDoc=o=>new window.jspdf.jsPDF({orientation:o||"p",unit:"mm",format:"a4"});
 function pdfHead(doc,title,sub){ const W=doc.internal.pageSize.getWidth(); doc.setFillColor(18,38,63); doc.rect(0,0,W,26,"F"); try{ doc.addImage(LOGO,"PNG",10,6,40,40*97/420); }catch(e){}
-  doc.setTextColor(255,255,255); doc.setFont("helvetica","normal"); doc.setFontSize(7.5); doc.text(S.cfg.company.tagline||"",10,22); doc.setFont("helvetica","bold"); doc.setFontSize(14); doc.text(title,W-10,13,{align:"right"}); doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.text(sub||"",W-10,20,{align:"right"});
+  doc.setTextColor(255,255,255); doc.setFont("helvetica","normal"); doc.setFontSize(7.5); doc.text(S.cfg.company.tagline||"",10,22); doc.setFont("helvetica","bold"); let tf=14; doc.setFontSize(tf); while(tf>10&&doc.getTextWidth(title)>W-70){ tf-=.5; doc.setFontSize(tf); } doc.text(title,W-10,13,{align:"right"}); doc.setFont("helvetica","normal"); let sf=9, st=String(sub||""); doc.setFontSize(sf); while(sf>7&&doc.getTextWidth(st)>W-70){ sf-=.5; doc.setFontSize(sf); } while(st.length>4&&doc.getTextWidth(st)>W-70) st=st.slice(0,-2); if(st!==String(sub||"")) st=st.replace(/\s*\S?$/,"")+"…"; doc.text(st,W-10,20,{align:"right"});
   doc.setFillColor(17,154,147); doc.rect(0,26,W,1.8,"F"); doc.setTextColor(18,38,63); return 36; }
 function pdfFoot(doc,noPages){ const n=doc.getNumberOfPages(), W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(); for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFontSize(7); doc.setTextColor(120,130,145); doc.setFont("helvetica","normal"); doc.text(`${S.cfg.company.name}  |  ${S.cfg.company.website}`,10,H-6); if(!noPages) doc.text(`Page ${i} of ${n}`,W-10,H-6,{align:"right"}); } }
 function pdfSave(doc,filename){ saveFile(filename,doc.output("blob")); }
@@ -1276,7 +1276,7 @@ function newCN(invId){ const open=invList().filter(i=>i.st!=="Cancelled"&&i.bal>
 function saveCN(){ const D=S.draft, amt=+D.amt||0, i=invList().find(x=>x.id===D.inv); if(!i){ toast("Choose an invoice"); return; } if(amt<=0){ toast("Enter the amount"); return; } if(amt>i.bal+0.5){ toast("Amount is more than the invoice balance ("+inr(i.bal)+")"); return; }
   const y=+D.date.slice(0,4); const a=S.acc[y]; if(!a){ toast("Date must be between "+Y0+" and "+(Y0+9)); return; } a.cseq=(a.cseq||0)+1; a.cn.push({id:uid(),no:"CN-"+y+"-"+pad4(a.cseq),inv:i.id,client:i.client,date:D.date,amt,reason:D.reason||""}); save("a"+y); closeDlg(); toast("Credit note saved"); render(); }
 function cnPDF(n){ if(!pdfOK()){ toast("PDF engine is not available"); return; } const C=S.cfg.company, cl=S.cfg.clients.find(x=>x.id===n.client)||{}, inv=accAll("inv").find(i=>i.id===n.inv); const doc=newDoc(); let y=pdfHead(doc,"CREDIT NOTE",n.no)+8; doc.setTextColor(18,38,63); doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.text("Date: "+fmtDate(n.date),200,y,{align:"right"}); y+=12;
-  const t=doc.splitTextToSize("Credit note issued to "+(cl.name||"client")+(inv?" against invoice "+inv.no+" dated "+fmtDate(inv.date):"")+" for Rupees "+toWords(+n.amt)+" only ("+rs(n.amt)+")."+(n.reason?" Reason: "+n.reason+".":""),190); doc.setFontSize(11); doc.text(t,10,y,{lineHeightFactor:1.6}); y+=t.length*7+10;
+  doc.setFontSize(11); const t=doc.splitTextToSize("Credit note issued to "+(cl.name||"client")+(inv?" against invoice "+inv.no+" dated "+fmtDate(inv.date):"")+" for Rupees "+toWords(+n.amt)+" only ("+rs(n.amt)+")."+(n.reason?" Reason: "+n.reason+".":""),190); doc.setFontSize(11); doc.text(t,10,y,{lineHeightFactor:1.6}); y+=t.length*7+10;
   doc.setFillColor(17,154,147); doc.roundedRect(10,y,190,16,2.5,2.5,"F"); doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.text("CREDIT AMOUNT",16,y+10); doc.setFontSize(16); doc.text(rs(n.amt),194,y+11,{align:"right"});
   y+=34; doc.setTextColor(18,38,63); doc.setFontSize(9); doc.text("For "+(C.legalName||C.name),200,y,{align:"right"}); doc.setFont("helvetica","normal"); doc.text("Authorised signatory: "+C.signatory,200,y+14,{align:"right"}); pdfFoot(doc,true); pdfSave(doc,`CreditNote_${n.no.replace(/[^\w-]+/g,"_")}.pdf`); }
 /* ---------- recurring ---------- */
@@ -1835,7 +1835,7 @@ function otaDlg(cid){ S.otaC=cid; const r=otaRec(cid), p=otaProg(r), V=X().vendo
   <datalist id="xvenph">${V.map(v=>`<option value="${esc(v.name+(v.phone?", "+v.phone:""))}">`).join("")}</datalist>
   <div class="tablewrap" style="border-radius:10px;margin-top:10px"><table style="min-width:0"><thead><tr><th class="l">OTA</th><th>Status</th><th class="l">Listing / property ID</th><th class="l">Listing link</th><th>Live date</th></tr></thead><tbody>${otaNames().map(n=>{ const o=r.o[n]; const a=`data-xot="${esc(n)}"`; return `<tr><td class="l"><b>${esc(n)}</b></td><td>${xsel(a+' data-xk="st"',OTA_ST,o.st,"Status",130)}</td><td>${xin(a+' data-xk="lid"',o.lid,"text",130,"Listing ID")}</td><td>${xin(a+' data-xk="url"',o.url,"url",200,"Link")}${o.url&&/^https?:\/\//.test(o.url)?` <a href="${esc(o.url)}" target="_blank" rel="noopener">Open</a>`:""}</td><td>${xin(a+' data-xk="d"',o.d,"date",null,"Live date")}</td></tr>`; }).join("")}</tbody></table></div>
   <label class="f" style="margin-top:10px">Notes<textarea class="in" style="min-height:60px" data-xo="notes">${esc(r.notes)}</textarea></label>
-  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Remove from tracker","otadel","danger")}<span>${xb("Email status","otamail","alt")} ${xb("Share status on WhatsApp","otashare","alt")} ${xb("Done","otaclose")}</span></div>`,"880px"); }
+  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Remove from tracker","otadel","danger")}<span>${xb("Email status","otamail","alt")} ${xb("WhatsApp status","otashare","alt")} ${xb("Done","otaclose")}</span></div>`,"880px"); }
 function otaText(cid){ const r=otaRec(cid), p=otaProg(r), cl=S.cfg.clients.find(c=>c.id===cid)||{};
   const L=[`Hello ${cl.person||cl.name||""},`,"",`OTA listing update for ${cl.name||""} (${fmtDate(todayIso())}):`,`${p.live} of ${p.tot} OTAs live.`,""];
   otaNames().forEach(n=>{ const o=r.o[n]; if(o.st==="Not needed") return; L.push(`${o.st==="Live"?"✅":o.st==="Not started"?"⏳":"🔄"} ${n}: ${o.st}${o.lid?" (ID "+o.lid+")":""}`); });
@@ -1857,7 +1857,7 @@ function agDlg(id){ const a=X().agreements.find(x=>x.id===id); if(!a) return; S.
   <label class="f" style="margin-top:10px">Services covered (one per line)<textarea class="in" style="min-height:80px" data-xg="services">${esc(a.services||"")}</textarea></label>
   <label class="f" style="margin-top:10px">Terms printed on the agreement<textarea class="in" style="min-height:150px" data-xg="terms">${esc(a.terms||DEF_ATERMS)}</textarea></label>
   <p class="note">These are standard terms to start from. Have a lawyer check them before you use them with clients.</p>
-  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Delete","agdel","danger")}<span>${xb("Fill services from price list","agfill","alt")} ${xb("Email to client","agmail","alt")} ${xb("Download PDF","agpdf","alt",`data-xid="${esc(a.id)}"`)} ${xb("Done","agclose")}</span></div>`,"820px"); }
+  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Delete","agdel","danger")}<span>${xb("Fill services from price list","agfill","alt")} ${xb("Email to client","agmail","alt")} ${xb("WhatsApp","agwa","alt")} ${xb("Download PDF","agpdf","alt",`data-xid="${esc(a.id)}"`)} ${xb("Done","agclose")}</span></div>`,"820px"); }
 function agPDF(id){ const a=X().agreements.find(x=>x.id===id); if(!a) return; if(!pdfOK()){ toast("PDF engine is not available"); return; } const C=S.cfg.company, cl=S.cfg.clients.find(c=>c.id===a.client)||{}, doc=newDoc(), H=297;
   let y=pdfHead(doc,(a.title||"Service agreement").toUpperCase(),a.start?fmtDate(a.start):"")+2;
   const brk=n=>{ if(y+(n||6)>H-16){ doc.addPage(); y=20; } };
@@ -1931,9 +1931,10 @@ const _ov=RENDER.overview; RENDER.overview=function(){ const html=_ov(); if(!S.c
 document.addEventListener("click",ev=>{ const t=ev.target.closest("[data-xa]"); if(!t||t.disabled) return; const a=t.dataset.xa, D=t.dataset; X();
   if(a==="otaopen") return otaDlg(D.xc);
   if(a==="otamail"){ if(window.__svMail) window.__svMail.open("ota",S.otaC); return; }
+  if(a==="agwa"){ if(window.__svWA) window.__svWA.open("ag",S.agId); return; }
   if(a==="agmail"){ if(window.__svMail) window.__svMail.open("ag",S.agId); return; }
   if(a==="otaclose"){ closeDlg(); return render(); }
-  if(a==="otashare"){ const o=otaText(S.otaC); window.open(waLink(o.ph,o.msg),"_blank"); return; }
+  if(a==="otashare"){ if(window.__svWA) return window.__svWA.open("ota",S.otaC); const o=otaText(S.otaC); window.open(waLink(o.ph,o.msg),"_blank"); return; }
   if(a==="otadel"){ if(confirm_("Remove "+clientName(S.otaC)+" from the OTA tracker? Its OTA statuses will be deleted.")){ delete S.cfg.otaTrack[S.otaC]; S.otaC=null; save("cfg"); closeDlg(); render(); } return; }
   if(a==="otalist"){ openDlg(`<h2>OTA list</h2><p class="note">One OTA per line. Removing a name hides it; its saved status stays and comes back if you add the name again.</p><textarea class="in" style="min-height:220px;width:100%" id="xotal">${esc(otaNames().join("\n"))}</textarea><div class="pick" style="margin-top:12px;justify-content:flex-end">${xb("Reset to default","otalreset","alt")} ${xb("Save","otalsave")}</div>`); return; }
   if(a==="otalsave"||a==="otalreset"){ const v=a==="otalreset"?DEF_OTAS.slice():document.getElementById("xotal").value.split("\n").map(s=>s.trim()).filter(Boolean); S.cfg.otaNames=[...new Set(v)]; save("cfg"); closeDlg(); return render(); }
@@ -2090,6 +2091,205 @@ document.addEventListener("change",ev=>{ const t=ev.target, k=t.dataset.xmf; if(
   if(k.startsWith("auto.")) M.auto[k.slice(5)]=!!t.value; else if(["dueDays","overdueEvery","overdueMax"].includes(k)) M[k]=t.value===""?MDEF[k]:Math.max(k==="dueDays"?0:1,+t.value||0); else M[k]=t.value;
   if((k==="tplDue"&&t.value.trim()===TPL_DUE.trim())||(k==="tplOverdue"&&t.value.trim()===TPL_OVER.trim())) M[k]="";
   save("cfg"); toast("Saved"); });
+})();
+
+/* ===== StayVize Desk: WhatsApp (works now through your own WhatsApp; sends by itself once the API is connected) ===== */
+(function(){
+const WDEF={auto:{invoice:false,receipt:false,due:false,overdue:false}};
+const WC=()=>{ const c=S.cfg; c.wa=Object.assign({},WDEF,c.wa||{}); c.wa.auto=Object.assign({},WDEF.auto,c.wa.auto||{}); return c.wa; };
+const xb=(label,a,cls,extra)=>`<button class="btn ${cls||""}" data-xw="${a}" ${extra||""} type="button">${label}</button>`;
+const online=()=>typeof TOK!=="undefined"&&TOK&&S.user;
+const rsx=n=>"Rs "+Math.round(+n||0).toLocaleString("en-IN");
+const num10=p=>{ let d=String(p||"").replace(/\D/g,""); if(d.length===11&&d[0]==="0") d=d.slice(1); if(d.length===10) d="91"+d; return d; };
+const WAICON='<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>';
+S.waSt=S.waSt||null;
+async function waStatus(force){ if(!online()) return null; if(S.waSt&&!force) return S.waSt; try{ const r=await sb("GET","/wa/cfg"); S.waSt=r.ok&&r.json?r.json:{connected:false,err:r.status}; }catch(e){ S.waSt={connected:false,err:"net"}; } return S.waSt; }
+const live=()=>!!(S.waSt&&S.waSt.connected);
+function grab(fn){ S._cap=[]; try{ fn(); } catch(e){ console.error(e); } const r=S._cap; S._cap=null; return r[0]||null; }
+function download(fn){ try{ fn(); }catch(e){ console.error(e); } }
+
+/* ---------- what each WhatsApp says ---------- */
+const cl=id=>S.cfg.clients.find(c=>c.id===id)||{};
+const co=()=>S.cfg.company.name||"StayVize";
+const payLine=()=>{ const B=S.cfg.billing; return B.upi?"Pay by UPI: "+B.upi+".":"Bank details are on the invoice."; };
+const hi=c=>c.person||c.name||"";
+function M_inv(id){ const i=invList().find(x=>x.id===id); if(!i) return null; const c=cl(i.client), due=i.bal>0?i.bal:i.c.net;
+  return {title:"WhatsApp invoice "+i.no,kind:"invoice",ref:i.id,phone:c.phone,name:c.name,template:"sv_desk_invoice",vars:[hi(c),i.no,co(),rsx(due),i.due?fmtDate(i.due):"on receipt","{link}"],pdf:()=>invoicePDF(accAll("inv").find(x=>x.id===id)),
+    text:`Hello ${hi(c)},\n\nYour invoice ${i.no} from ${co()} for ${rsx(due)} is attached${i.due?", due on "+fmtDate(i.due):""}.\n\n${payLine()}\nPlease share the UTR or payment screenshot after paying.\n\nThank you,\n${S.cfg.company.signatory||co()}`}; }
+function M_rem(id){ const i=invList().find(x=>x.id===id); if(!i) return null; const c=cl(i.client), late=i.due&&i.due<todayIso();
+  return {title:"WhatsApp payment reminder",kind:late?"overdue":"due",ref:i.id+"@m"+todayIso(),phone:c.phone,name:c.name,template:"sv_desk_reminder",vars:[hi(c),i.no,rsx(i.bal),i.due?fmtDate(i.due)+(late?" (overdue)":""):"-",payLine(),co()],
+    text:`Hello ${hi(c)},\n\nThis is a reminder that invoice ${i.no} for ${rsx(i.bal)} ${late?"was":"is"} due on ${i.due?fmtDate(i.due):"-"}.\n${payLine()}\n\nIf you have already paid, please ignore this message.\n\nThank you,\n${co()}`}; }
+function M_rcp(id){ const p=accAll("pay").find(x=>x.id===id); if(!p) return null; const c=cl(p.client);
+  return {title:"WhatsApp receipt "+(p.no||""),kind:"receipt",ref:p.id,phone:c.phone,name:c.name,template:"sv_desk_receipt",vars:[hi(c),rsx(p.amt),fmtDate(p.date),p.no||"-","{link}",co()],pdf:()=>receiptPDF(p),
+    text:`Hello ${hi(c)},\n\nThank you! We have received ${rsx(p.amt)} on ${fmtDate(p.date)}${p.ref?" (ref "+p.ref+")":""}. Receipt ${p.no||""} is attached.\n\n${co()}`}; }
+function M_doc(kind,label,c,pdf,extra){ return Object.assign({title:"WhatsApp "+label,kind,phone:c.phone,name:c.name,template:"sv_desk_document",vars:[hi(c),co(),label,"{link}"],pdf,
+    text:`Hello ${hi(c)},\n\nPlease find the ${label} from ${co()} attached.\n\nThank you,\n${S.cfg.company.signatory||co()}`},extra||{}); }
+function M_quo(id){ const q=(typeof quoList==="function"?quoList():accAll("quo")).find(x=>x.id===id); if(!q) return null; return M_doc("quote","quotation "+q.no,cl(q.client),()=>invoicePDF(Object.assign({},accAll("quo").find(x=>x.id===id)||q,{_q:true})),{ref:q.id}); }
+function M_conf(){ const D=S.cf; if(!D) return null; const keep=JSON.parse(JSON.stringify(D)); return M_doc("confirmation","service confirmation",cl(D.client),()=>{ const b=S.cf; S.cf=keep; try{ confPDF(); } finally{ S.cf=b; } },{ref:D.client+"@"+D.date}); }
+function M_ag(id){ const g=(S.cfg.agreements||[]).find(x=>x.id===id); if(!g) return null; return M_doc("agreement",String(g.title||"service agreement").toLowerCase(),cl(g.client),()=>window.__svExt.agPDF(id),{ref:g.id}); }
+function M_slip(){ const d=slipData(); if(!d) return null; const mon=MONTHS[S.m]+" "+S.y; return M_doc("payslip","payslip for "+mon,{name:d.e.name,person:d.e.name,phone:d.e.phone},()=>payslipPDF([slipData()],`Payslip_${d.e.name.replace(/\s+/g,"_")}_${MS[S.m]}_${S.y}.pdf`),{ref:d.e.id+"@"+S.y+"-"+(S.m+1)}); }
+function M_ota(cid){ const c=cl(cid), r=S.cfg.otaTrack&&S.cfg.otaTrack[cid]; if(!r) return null; const names=(S.cfg.otaNames&&S.cfg.otaNames.length)?S.cfg.otaNames:Object.keys(r.o);
+  const act=names.filter(n=>r.o[n]&&r.o[n].st!=="Not needed"), liveN=act.filter(n=>r.o[n].st==="Live"), prog=act.filter(n=>["In progress","Submitted"].includes(r.o[n].st)), todo=act.filter(n=>r.o[n].st==="Not started");
+  const line=`OTA listings: ${liveN.length} of ${act.length} live.`+(liveN.length?" Live: "+liveN.join(", ")+".":"")+(prog.length?" In progress: "+prog.join(", ")+".":"")+(todo.length?" Next: "+todo.join(", ")+".":"");
+  return {title:"WhatsApp OTA status",kind:"ota",ref:cid+"@"+todayIso(),phone:c.phone,name:c.name,template:"sv_desk_update",vars:[hi(c),co(),line],
+    text:`Hello ${hi(c)},\n\nOTA listing update for ${c.name||"your hotel"} (${fmtDate(todayIso())}): ${liveN.length} of ${act.length} live.\n\n`+act.map(n=>`${r.o[n].st==="Live"?"✅":r.o[n].st==="Not started"?"⏳":"🔄"} ${n}: ${r.o[n].st}${r.o[n].lid?" (ID "+r.o[n].lid+")":""}`).join("\n")+`\n\nRegards,\n${co()}`}; }
+function M_upd(cid){ const c=cl(cid); return {title:"WhatsApp update",kind:"update",ref:"",phone:c.phone,name:c.name,template:"sv_desk_update",vars:[hi(c),co(),""],free:true,text:`Hello ${hi(c)},\n\n`}; }
+const B={inv:M_inv,rem:M_rem,rcp:M_rcp,quo:M_quo,conf:M_conf,ag:M_ag,slip:M_slip,ota:M_ota,upd:M_upd};
+
+/* ---------- send dialog ---------- */
+function waDlg(o){ S.wo=o; const st=S.waSt, api=live();
+  const mode=api?`<p class="note">${WAICON}Sends from your WhatsApp Business API number <b>${esc(st.phone||"")}</b>${o.pdf?", with a secure link to the PDF":""}.</p>`:`<div class="banner" style="font-weight:500">The WhatsApp API is not connected yet, so this opens <b>your own WhatsApp</b> (98916 49215 on this computer or phone) with the message ready.${o.pdf?" The PDF downloads at the same time: attach it in WhatsApp before you press send.":""}</div>`;
+  const preview=api&&!o.free?`<label class="f" style="margin-top:10px">Message (approved WhatsApp template)<textarea class="in" style="min-height:120px" readonly>${esc(tplText(o))}</textarea></label>`:`<label class="f" style="margin-top:10px">Message<textarea class="in" id="xw-txt" style="min-height:200px">${esc(o.text||"")}</textarea></label>`;
+  openDlg(`<h2>${WAICON}${esc(o.title||"WhatsApp")}</h2>${mode}<div class="form"><label class="f">WhatsApp number<input class="in" type="tel" id="xw-ph" value="${esc(o.phone||"")}" placeholder="10-digit mobile number"></label><label class="f">Name<input class="in" type="text" id="xw-nm" value="${esc(o.name||"")}"></label></div>${preview}
+  ${!o.phone?'<p class="note">No WhatsApp number saved for this person. Type it above; add it under Clients (or People & Pay) to skip this next time.</p>':""}
+  <div class="pick" style="margin-top:14px;justify-content:flex-end">${xb("Cancel","close","alt")}${api?xb("Open in my WhatsApp","app","alt")+xb("Send on WhatsApp","send"):xb("Open WhatsApp","app")}</div>`,"700px"); }
+function tplText(o){ const T={sv_desk_invoice:"Hello {{1}}, your invoice {{2}} from {{3}} for {{4}} is ready. Due date: {{5}}. You can view and download it here: {{6}}",sv_desk_receipt:"Hello {{1}}, we have received {{2}} on {{3}}. Receipt number: {{4}}. You can download the receipt here: {{5}}. Thank you, {{6}}.",sv_desk_reminder:"Hello {{1}}, this is a reminder that invoice {{2}} for {{3}} is due on {{4}}. {{5}} If you have already paid, please ignore this message. Thank you, {{6}}.",sv_desk_document:"Hello {{1}}, {{2}} has shared your {{3}} with you. You can view and download it here: {{4}}",sv_desk_update:"Hello {{1}}, here is an update on your account with {{2}}: {{3}} For any question, reply to this message."};
+  return (T[o.template]||"").replace(/\{\{(\d+)\}\}/g,(m,n)=>{ const v=o.vars[+n-1]; return v==="{link}"?"[link to the PDF]":v; }); }
+function openApp(){ const o=S.wo; if(!o) return; const ph=num10(document.getElementById("xw-ph").value); if(ph.length<11){ toast("Enter the WhatsApp number"); return; }
+  const tx=document.getElementById("xw-txt"); const text=tx?tx.value:o.text||tplText(o);
+  if(o.pdf) download(o.pdf); window.open("https://wa.me/"+ph+"?text="+encodeURIComponent(text),"_blank","noopener"); closeDlg(); toast(o.pdf?"PDF downloaded. Attach it in WhatsApp and send.":"WhatsApp opened with the message"); }
+async function sendApi(){ const o=S.wo; if(!o) return; const ph=document.getElementById("xw-ph").value.trim(); if(num10(ph).length<11){ toast("Enter the WhatsApp number"); return; }
+  let vars=o.vars.slice(); if(o.free){ const t=(document.getElementById("xw-txt")||{}).value||""; const body=t.replace(/^Hello[^\n]*\n+/,"").trim(); if(!body){ toast("Type the update"); return; } vars[2]=body; }
+  const btn=document.querySelector('[data-xw="send"]'); if(btn){ btn.disabled=true; btn.textContent="Sending…"; }
+  const pdf=o.pdf?grab(o.pdf):null;
+  const r=await sb("POST","/wa/send",{to:ph,name:document.getElementById("xw-nm").value,kind:o.kind,ref:o.ref||"",template:o.template,vars,pdf});
+  if(r.ok){ closeDlg(); toast("WhatsApp sent to "+ph); return; }
+  if(btn){ btn.disabled=false; btn.textContent="Send on WhatsApp"; } toast((r.json&&(r.json.message||r.json.msg))||"Not sent ("+r.status+")"); }
+async function autoWA(o){ const st=await waStatus(); if(!st||!st.connected||!o.phone) return; const pdf=o.pdf?grab(o.pdf):null;
+  const r=await sb("POST","/wa/send",{to:o.phone,name:o.name,kind:o.kind,ref:o.ref,template:o.template,vars:o.vars,pdf,once:true});
+  if(r.ok&&!(r.json&&r.json.skipped)) toast("WhatsApp sent to "+(o.name||o.phone)); else if(!r.ok) toast("Auto WhatsApp failed: "+((r.json&&r.json.message)||r.status)); }
+window.__svWA={open:(k,id)=>{ const o=B[k]&&B[k](id); if(!o){ toast("Nothing to send"); return; } waStatus(); waDlg(o); if(online()&&!S.waSt) waStatus().then(()=>{ if(S.wo===o&&document.getElementById("dlg").open) waDlg(o); }); }};
+
+/* ---------- buttons next to existing ones ---------- */
+const wbtn=(k,id,cls,label)=>`<button class="btn ${cls||"alt"}" data-xw="open" data-k="${k}" ${id!=null?`data-id="${esc(id)}"`:""} type="button">${WAICON}${label||"WhatsApp"}</button>`;
+const addBtn=html=>{ const d=document.getElementById("dlg"); const p=d&&[...d.querySelectorAll(".pick")].pop(); if(p) p.insertAdjacentHTML("afterbegin",html+" "); };
+const _vi=viewInvoice; viewInvoice=function(id){ _vi(id); const i=invList().find(x=>x.id===id); addBtn(wbtn("inv",id)+(i&&i.bal>0&&i.st!=="Cancelled"?" "+wbtn("rem",id,"alt","Reminder"):"")); };
+const _vq=viewQuote; viewQuote=function(id){ _vq(id); addBtn(wbtn("quo",id)); };
+const _cd=confDialog; confDialog=function(cid){ _cd(cid); addBtn(wbtn("conf",null)); };
+const _rp=RENDER.payments; RENDER.payments=function(){ return _rp().replace(/(data-ac="receipt" data-id="([^"]+)" type="button">Receipt PDF<\/button>)/g,(m,b,id)=>b+" "+wbtn("rcp",id,"alt sm","")); };
+const _ps=RENDER.payslip; RENDER.payslip=function(){ return _ps().replace('<button class="btn" data-pdf="slip" type="button">Download PDF</button>',m=>m+wbtn("slip",null)); };
+
+/* ---------- automatic (only when the API is connected) ---------- */
+const _mk=makeInvoice; makeInvoice=function(o){ const inv=_mk(o); try{ if(inv&&WC().auto.invoice&&online()){ const c=cl(inv.client); if(c.phone){ const id=inv.id; setTimeout(()=>{ const m=M_inv(id); if(m) autoWA(m); },700); } } }catch(e){ console.error(e); } return inv; };
+const _sp=savePayment; savePayment=function(){ const before=new Set(accAll("pay").map(p=>p.id)); _sp(); try{ if(!WC().auto.receipt||!online()) return; accAll("pay").filter(p=>!before.has(p.id)).forEach(p=>{ if(!cl(p.client).phone) return; setTimeout(()=>{ const m=M_rcp(p.id); if(m) autoWA(m); },700); }); }catch(e){ console.error(e); } };
+
+/* ---------- WhatsApp inbox page ---------- */
+const tm=t=>{ const d=new Date(t*1000), now=new Date(); return d.toDateString()===now.toDateString()?d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString("en-IN",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}); };
+const nameFor=ph=>{ const c=S.cfg.clients.find(x=>num10(x.phone)===ph)||S.cfg.employees.find(x=>num10(x.phone)===ph); return c?c.name:""; };
+const TICK={sent:"✓",delivered:"✓✓",read:'<span style="color:#34b7f1">✓✓</span>',failed:'<span style="color:var(--bad)">failed</span>',received:""};
+function vWA(){ const st=S.waSt, I=S.waInbox||[], cur=S.waCur, T=S.waThread;
+  if(online()&&!st){ waStatus().then(()=>{ if(S.view==="whatsapp") render(); }); }
+  let h=head("WhatsApp","Messages from your WhatsApp Business API number. Reply here within 24 hours of a client's last message; after that, send an invoice, reminder or update with the WhatsApp buttons.",live()?xb("New update","new","")+xb("Refresh","refresh","alt"):"");
+  if(!online()) return h+'<div class="card empty">Sign in to use WhatsApp.</div>';
+  if(!st) return h+'<div class="card empty">Checking WhatsApp…</div>';
+  if(!st.connected) return h+`<div class="card"><h2>WhatsApp API is not connected yet</h2><p>Until it is, every WhatsApp button in the Desk opens <b>your own WhatsApp</b> (98916 49215) with the message ready, and downloads the PDF for you to attach. Nothing else to do.</p><p>Once StayVize's number is connected to the WhatsApp Business API (Settings → WhatsApp), messages go out by themselves and client replies show up here.</p>${!S.user||S.user.role==="admin"?xb("Open WhatsApp settings","gosettings",""):""}</div>`;
+  if(!S.waInbox&&!S._waLoading) loadInbox();
+  const list=I.length?I.map(x=>{ const nm=x.name||nameFor(x.phone)||("+"+x.phone); return `<button type="button" class="wa-it ${cur===x.phone?"on":""}" data-xw="pick" data-ph="${esc(x.phone)}"><span class="wa-top"><b>${esc(nm)}</b><small>${tm(x.at)}</small></span><span class="wa-last">${x.dir==="out"?"You: ":""}${esc(x.last)}</span>${x.unread?`<span class="wa-n">${x.unread}</span>`:""}</button>`; }).join(""):'<p class="note" style="padding:14px">No messages yet. Client replies will appear here.</p>';
+  let th='<div class="wa-empty">Pick a conversation</div>';
+  if(cur&&T&&T.phone===cur){ const nm=(I.find(x=>x.phone===cur)||{}).name||nameFor(cur)||"+"+cur;
+    th=`<div class="wa-head"><b>${esc(nm)}</b><small>+${esc(cur)}</small><span class="pill ${T.open?"paid":"none"}" style="margin-left:auto">${T.open?"Can reply (24-hour window open)":"Window closed: use a template"}</span></div><div class="wa-msgs" id="wa-msgs">${T.msgs.map(m=>`<div class="wa-b ${m.dir==="in"?"in":"out"}"><div>${esc(m.body).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g,"<br>")}</div><small>${tm(m.at)} ${m.dir==="out"?(TICK[m.status]||""):""}${m.err?" · "+esc(m.err):""}</small></div>`).join("")}</div>
+    <div class="wa-reply"><textarea class="in" id="wa-txt" placeholder="${T.open?"Type a reply…":"24 hours have passed since their last message. Send an update instead."}" ${T.open?"":"disabled"}></textarea>${T.open?xb("Send","reply",""):xb("Send update","newto","",`data-ph="${esc(cur)}"`)}</div>`; }
+  return h+`<div class="wa-wrap"><div class="wa-list">${list}</div><div class="wa-thread">${th}</div></div>`; }
+async function loadInbox(){ S._waLoading=true; try{ const r=await sb("GET","/wa/inbox"); if(r.ok) S.waInbox=r.json||[]; }finally{ S._waLoading=false; } if(S.view==="whatsapp") paint(); }
+async function loadThread(ph){ const r=await sb("GET","/wa/thread?phone="+encodeURIComponent(ph)); if(r.ok){ S.waThread=r.json; const it=(S.waInbox||[]).find(x=>x.phone===ph); if(it) it.unread=0; } if(S.view==="whatsapp") paint(); }
+function paint(){ const keep=(document.getElementById("wa-txt")||{}).value; render(); const m=document.getElementById("wa-msgs"); if(m) m.scrollTop=m.scrollHeight; const t=document.getElementById("wa-txt"); if(t&&keep) t.value=keep; }
+setInterval(()=>{ if(!online()||!live()) return; if(S.view==="whatsapp"&&!document.hidden){ loadInbox(); if(S.waCur) loadThread(S.waCur); } else badge(); },20000);
+async function badge(){ if(!online()||!live()) return; const r=await sb("GET","/wa/unread"); if(!r.ok) return; const n=r.json.unread||0; const v=VIEWS.find(x=>x[0]==="whatsapp"); if(v){ const lab=n?"WhatsApp ("+n+")":"WhatsApp"; if(v[1]!==lab){ v[1]=lab; render(); } } }
+
+/* ---------- Settings: WhatsApp card ---------- */
+function waCard(){ const st=S.waSt, A=WC().auto, adm=!S.user||S.user.role==="admin";
+  if(online()&&!st) setTimeout(()=>waStatus().then(()=>{ if(S.view==="settings") render(); }),0);
+  const Y=(k,l,hint)=>`<label class="f">${l}<select class="in" data-xwf="${k}" ${adm?"":"disabled"}><option value="1" ${A[k]?"selected":""}>On</option><option value="" ${!A[k]?"selected":""}>Off</option></select>${hint?`<span class="note">${hint}</span>`:""}</label>`;
+  const stat=!online()?"Sign in to see the WhatsApp status.":!st?"Checking…":st.connected?`✅ Connected: <b>${esc(st.name||"")}</b> ${esc(st.phone||"")}`:"Not connected. WhatsApp buttons open your own WhatsApp with the message ready until you connect the API.";
+  let h=`<div class="card" id="wacard"><h2>${WAICON}WhatsApp</h2><p class="note">${stat}</p>`;
+  if(adm&&online()&&st){ h+=`<details ${st.connected?"":"open"} style="margin-top:6px"><summary><b>${st.connected?"Change the connection":"Connect the WhatsApp Business API"}</b></summary><p class="note">From Meta Business → WhatsApp Manager / developers.facebook.com → your app → WhatsApp → API setup. The token and secret are stored encrypted on your server and are never shown again.</p>
+    <div class="form"><label class="f">Phone number ID<input class="in" type="text" id="xw-pid" inputmode="numeric"></label><label class="f">WhatsApp Business Account ID<input class="in" type="text" id="xw-wid" inputmode="numeric"></label><label class="f">Permanent access token (system user)<input class="in" type="password" id="xw-tok" autocomplete="off" placeholder="${st.connected?"leave blank to keep the saved token":""}"></label><label class="f">App secret (for incoming messages)<input class="in" type="password" id="xw-sec" autocomplete="off" placeholder="${st.connected&&st.secret?"saved – leave blank to keep":""}"></label></div>
+    <div class="pick" style="margin-top:10px">${xb("Save and check","connect","")}${st.connected?xb("Disconnect","disconnect","danger"):""}</div></details>`;
+    if(st.connected) h+=`<div style="margin-top:12px"><b>Webhook (so replies reach the Desk)</b><p class="note">In your Meta app → WhatsApp → Configuration, set the callback URL and verify token below, then subscribe to <b>messages</b>.</p><div class="form"><label class="f">Callback URL<input class="in" type="text" readonly value="${esc(st.webhook||"")}"></label><label class="f">Verify token<input class="in" type="text" readonly value="${esc(st.verify||"")}"></label></div></div>
+      <div style="margin-top:12px"><b>Message templates</b><p class="note">WhatsApp needs approved templates to message someone first. Submit them once; Meta approves in a few hours to 2 days.</p><div id="xw-tpl"></div><div class="pick" style="margin-top:8px">${xb("Check status","tplcheck","alt")}${xb("Submit templates to Meta","tplsubmit","")}</div></div>`; }
+  h+=`<div class="form" style="margin-top:12px">${Y("invoice","Send each new invoice on WhatsApp","Needs the API; uses the client's phone from Clients")}${Y("receipt","Send a receipt on WhatsApp when a payment is recorded")}${Y("due","WhatsApp reminder before the due date","Same days as the email reminder")}${Y("overdue","WhatsApp reminder when overdue","Same schedule as the email reminder")}</div></div>`;
+  return h; }
+const _vs=RENDER.settings; RENDER.settings=function(){ return _vs()+waCard(); };
+Object.assign(RENDER,{whatsapp:vWA});
+{ const k=VIEWS.findIndex(v=>v[0]==="tasks"); VIEWS.splice(k<0?1:k+1,0,["whatsapp","WhatsApp","ppl"]); ROLE_VIEWS.accounts.push("whatsapp"); }
+{ const h=location.hash.slice(1); if(h==="whatsapp"&&S.view!==h) S.view=h; }
+{ const st=document.createElement("style"); st.textContent=`.wa-wrap{display:grid;grid-template-columns:300px 1fr;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden;height:calc(100vh - 170px);min-height:420px}
+.wa-list{border-right:1px solid var(--line);overflow-y:auto}.wa-it{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 14px;position:relative;cursor:pointer}
+.wa-it:hover,.wa-it.on{background:var(--accent-soft)}.wa-top{display:flex;justify-content:space-between;gap:8px}.wa-top small{color:var(--muted);font-size:11px;white-space:nowrap}
+.wa-last{display:block;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:26px}.wa-n{position:absolute;right:12px;bottom:12px;background:#25d366;color:#fff;border-radius:99px;font-size:11px;font-weight:700;padding:1px 7px}
+.wa-thread{display:flex;flex-direction:column;min-width:0}.wa-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}.wa-head small{color:var(--muted)}
+.wa-msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--bg) 70%,var(--surface))}
+.wa-b{max-width:72%;padding:8px 11px;border-radius:12px;font-size:13.5px;line-height:1.45;word-wrap:break-word;box-shadow:0 1px 1px rgba(0,0,0,.06)}.wa-b small{display:block;text-align:right;font-size:10.5px;color:var(--muted);margin-top:3px}
+.wa-b.in{align-self:flex-start;background:var(--surface);border:1px solid var(--line)}.wa-b.out{align-self:flex-end;background:#d9fdd3;color:#12263f}.wa-b.out small{color:#5b6b7a}
+.wa-reply{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.wa-reply textarea{flex:1;min-height:44px;max-height:140px;resize:vertical}
+.wa-empty{margin:auto;color:var(--muted)}@media(max-width:820px){.wa-wrap{grid-template-columns:1fr;height:auto}.wa-list{max-height:260px;border-right:0;border-bottom:1px solid var(--line)}.wa-msgs{min-height:320px}}`; document.head.appendChild(st); }
+
+/* ---------- events ---------- */
+document.addEventListener("click",async ev=>{ const t=ev.target.closest("[data-xw]"); if(!t||t.disabled) return; const a=t.dataset.xw;
+  if(a==="open") return window.__svWA.open(t.dataset.k,t.dataset.id);
+  if(a==="close"){ closeDlg(); S.wo=null; return; }
+  if(a==="app") return openApp();
+  if(a==="send") return sendApi();
+  if(a==="gosettings") return go("settings");
+  if(a==="refresh"){ loadInbox(); if(S.waCur) loadThread(S.waCur); return; }
+  if(a==="pick"){ S.waCur=t.dataset.ph; S.waThread=null; render(); return loadThread(S.waCur); }
+  if(a==="reply"){ const tx=document.getElementById("wa-txt"), v=tx&&tx.value.trim(); if(!v) return; t.disabled=true; const r=await sb("POST","/wa/reply",{phone:S.waCur,text:v}); t.disabled=false; if(r.ok){ tx.value=""; loadThread(S.waCur); loadInbox(); } else toast((r.json&&r.json.message)||"Not sent"); return; }
+  if(a==="new"||a==="newto"){ const ph=t.dataset.ph; const c=ph?S.cfg.clients.find(x=>num10(x.phone)===ph):null; const o=c?M_upd(c.id):{title:"WhatsApp update",kind:"update",ref:"",phone:ph||"",name:ph?nameFor(ph):"",template:"sv_desk_update",vars:["",co(),""],free:true,text:"Hello,\n\n"};
+    if(!c&&!ph){ openDlg(`<h2>${WAICON}New WhatsApp update</h2><label class="f">Client<select class="in" id="xw-cl">${S.cfg.clients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.phone?"":" (no phone)"}</option>`).join("")}</select></label><div class="pick" style="margin-top:12px;justify-content:flex-end">${xb("Cancel","close","alt")}${xb("Next","newpick","")}</div>`); return; }
+    o.vars[0]=c?hi(c):(o.name||""); waDlg(o); return; }
+  if(a==="newpick"){ const id=document.getElementById("xw-cl").value; waDlg(M_upd(id)); return; }
+  if(a==="connect"){ const v=id=>(document.getElementById(id)||{}).value||""; t.disabled=true; const r=await sb("POST","/wa/cfg",{phone_id:v("xw-pid"),waba_id:v("xw-wid"),token:v("xw-tok"),app_secret:v("xw-sec")}); t.disabled=false;
+    ["xw-tok","xw-sec"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+    if(r.ok&&r.json&&r.json.ok){ toast("WhatsApp connected: "+(r.json.name||"")+" "+(r.json.phone||"")); S.waSt=null; await waStatus(true); render(); } else toast((r.json&&(r.json.error||r.json.message))||"Could not connect ("+r.status+")"); return; }
+  if(a==="disconnect"){ if(!confirm_("Disconnect the WhatsApp API? Buttons will open your own WhatsApp again.")) return; await sb("DELETE","/wa/cfg"); S.waSt=null; await waStatus(true); render(); return; }
+  if(a==="tplcheck"||a==="tplsubmit"){ const box=document.getElementById("xw-tpl"); t.disabled=true; const r=a==="tplsubmit"?await sb("POST","/wa/templates",{}):await sb("GET","/wa/templates"); t.disabled=false;
+    if(!r.ok){ toast((r.json&&r.json.message)||"Could not reach Meta"); return; } if(a==="tplsubmit"){ toast("Templates sent to Meta for approval"); return document.querySelector('[data-xw="tplcheck"]').click(); }
+    const L=r.json||[], P={APPROVED:"paid",PENDING:"pend",REJECTED:"bad"}; if(box) box.innerHTML=`<div class="tablewrap" style="border-radius:10px"><table style="min-width:0"><thead><tr><th class="l">Template</th><th class="l">Text</th><th>Status</th></tr></thead><tbody>${L.map(x=>`<tr><td class="l"><b>${esc(x.name)}</b></td><td class="l" style="white-space:normal;font-size:12px">${esc(x.text)}</td><td><span class="pill ${P[x.status]||"none"}">${esc(x.status)}</span></td></tr>`).join("")}</tbody></table></div>`; return; }
+});
+document.addEventListener("change",ev=>{ const t=ev.target, k=t.dataset.xwf; if(!k||!S.cfg) return; WC().auto[k]=!!t.value; save("cfg"); toast("Saved"); });
+})();
+
+/* ===== StayVize Desk: look and feel, small fixes, quicker invoices ===== */
+(function(){
+{ const st=document.createElement("style"); st.textContent=`
+:root{--display:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif}
+h1{font:800 26px/1.15 var(--font)!important;letter-spacing:-.01em}
+h2{font:750 17px/1.3 var(--font)!important;letter-spacing:-.005em}
+.tile strong{font:800 24px/1.2 var(--font)!important;letter-spacing:-.01em}
+.brand b,.logo{font-family:var(--font)!important;font-weight:800}
+dialog h2{font-size:18px!important}
+td.l{white-space:normal;min-width:110px;overflow-wrap:break-word}
+td.l b{white-space:nowrap}
+.top{gap:12px;flex-wrap:wrap}.top .pick{flex-wrap:wrap}
+.pick .btn svg{flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:2px}
+.card{overflow-wrap:break-word}
+@media(max-width:820px){h1{font-size:22px!important}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}`; document.head.appendChild(st); }
+
+/* payslip and letters: start on the first employee instead of an empty page */
+const firstEmp=()=>{ const E=S.cfg.employees.filter(e=>e.name); if(!E.some(e=>e.id===S.emp)&&E.length) S.emp=(E.find(e=>!e.exit)||E[0]).id; };
+["payslip","letters","profile"].forEach(v=>{ const f=RENDER[v]; if(!f) return; RENDER[v]=function(){ firstEmp(); let h=f(); if(v==="payslip") h=h.replace(/<a class="btn alt" target="_blank" rel="noopener" href="(https:\/\/wa\.me|mailto:)[^"]*"[^>]*>[\s\S]*?<\/a>/g,""); return h; }; });
+
+/* clients: WhatsApp and Email next to the existing quick buttons */
+const _vc=RENDER.clients; RENDER.clients=function(){ return _vc().replace(/(<button class="btn alt sm" data-ac="newinv" data-client="([^"]+)" type="button">Invoice<\/button>)/g,(m,b,id)=>b+` <button class="btn alt sm" data-xw="open" data-k="upd" data-id="${id}" type="button">WhatsApp</button>`); };
+
+/* invoice dialog: Duplicate (same services, today's date) */
+const _vi=viewInvoice; viewInvoice=function(id){ _vi(id); const d=document.getElementById("dlg"); const p=d&&[...d.querySelectorAll(".pick")].pop(); if(p) p.insertAdjacentHTML("beforeend",` <button class="btn alt" data-xp="dup" data-id="${esc(id)}" type="button">Duplicate</button>`); };
+
+/* service confirmation: make the invoice or the monthly recurring items from it */
+const cfDisc=(r,d)=>{ d=String(d||"").trim(); if(!d) return 0; const v=parseFloat(d.replace(/[^\d.]/g,""))||0; const off=/%$/.test(d)?r*v/100:v; return Math.min(r,Math.max(0,Math.round(off*100)/100)); };
+const _cd=confDialog; confDialog=function(cid){ _cd(cid); const d=document.getElementById("dlg"); const p=d&&[...d.querySelectorAll(".pick")].pop(); if(p) p.insertAdjacentHTML("afterbegin",`<button class="btn alt" data-xp="cf2inv" type="button">Make invoice</button> <button class="btn alt" data-xp="cf2rec" type="button">Add monthly ones to Recurring</button> `); };
+function cfSel(){ const D=S.cf; if(!D) return []; return S.cfg.services.filter(s=>D.items[s.id]&&D.items[s.id].on).map(s=>{ const it=D.items[s.id], pct=s.basis==="pct", off=pct?0:cfDisc(+it.rate||0,it.disc); return {s,pct,rate:+it.rate||0,off,net:pct?+it.rate||0:(+it.rate||0)-off}; }); }
+
+document.addEventListener("click",ev=>{ const t=ev.target.closest("[data-xp]"); if(!t) return; const a=t.dataset.xp;
+  if(a==="dup"){ const i=accAll("inv").find(x=>x.id===t.dataset.id); if(!i) return; closeDlg(); const D=newDraft("inv",i.client); ["gst","supply","treat","pos","tds","payMode","prop","disc","notes"].forEach(k=>{ if(i[k]!=null) D[k]=i[k]; }); D.items=JSON.parse(JSON.stringify(i.items)).map(it=>{ if(it.basis==="pct") it.q=""; return it; }); S.draft=D; invEditor(); toast("Copied. Check the dates and amounts, then save."); return; }
+  if(a==="cf2inv"){ const L=cfSel(); if(!L.length){ toast("Tick at least one service"); return; } const cid=S.cf.client; closeDlg(); const D=newDraft("inv",cid);
+    D.items=L.map(x=>({s:x.s.name,d:(x.s.desc||"")+(x.off?` (discount Rs ${Math.round(x.off).toLocaleString("en-IN")} applied)`:""),sac:x.s.sac||"",basis:x.pct?"pct":"fixed",r:x.net,q:x.pct?"":1,m:x.pct?"":1}));
+    S.draft=D; invEditor(); toast(L.some(x=>x.pct)?"Invoice ready. Enter the net revenue for the % services, then save.":"Invoice ready. Check and save."); return; }
+  if(a==="cf2rec"){ const L=cfSel().filter(x=>/month/i.test(x.s.unit||"")||x.pct); if(!L.length){ toast("None of the ticked services are monthly"); return; } const cid=S.cf.client, B=S.cfg.billing; let n=0;
+    L.forEach(x=>{ if(S.cfg.recurring.some(r=>r.client===cid&&r.service===x.s.name&&r.active)) return; S.cfg.recurring.push({client:cid,service:x.s.name,desc:x.s.desc||"",basis:x.pct?"pct":"fixed",amt:x.net,nr:"",gst:B.gstOn?+B.gstRate||0:0,day:1,active:true,last:""}); n++; });
+    save("cfg"); toast(n?n+" monthly item"+(n>1?"s":"")+" added to Recurring":"Already on Recurring"); return; }
+});
 })();
 
 </script>
