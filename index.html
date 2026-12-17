@@ -1835,7 +1835,7 @@ function otaDlg(cid){ S.otaC=cid; const r=otaRec(cid), p=otaProg(r), V=X().vendo
   <datalist id="xvenph">${V.map(v=>`<option value="${esc(v.name+(v.phone?", "+v.phone:""))}">`).join("")}</datalist>
   <div class="tablewrap" style="border-radius:10px;margin-top:10px"><table style="min-width:0"><thead><tr><th class="l">OTA</th><th>Status</th><th class="l">Listing / property ID</th><th class="l">Listing link</th><th>Live date</th></tr></thead><tbody>${otaNames().map(n=>{ const o=r.o[n]; const a=`data-xot="${esc(n)}"`; return `<tr><td class="l"><b>${esc(n)}</b></td><td>${xsel(a+' data-xk="st"',OTA_ST,o.st,"Status",130)}</td><td>${xin(a+' data-xk="lid"',o.lid,"text",130,"Listing ID")}</td><td>${xin(a+' data-xk="url"',o.url,"url",200,"Link")}${o.url&&/^https?:\/\//.test(o.url)?` <a href="${esc(o.url)}" target="_blank" rel="noopener">Open</a>`:""}</td><td>${xin(a+' data-xk="d"',o.d,"date",null,"Live date")}</td></tr>`; }).join("")}</tbody></table></div>
   <label class="f" style="margin-top:10px">Notes<textarea class="in" style="min-height:60px" data-xo="notes">${esc(r.notes)}</textarea></label>
-  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Remove from tracker","otadel","danger")}<span>${xb("Share status on WhatsApp","otashare","alt")} ${xb("Done","otaclose")}</span></div>`,"880px"); }
+  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Remove from tracker","otadel","danger")}<span>${xb("Email status","otamail","alt")} ${xb("Share status on WhatsApp","otashare","alt")} ${xb("Done","otaclose")}</span></div>`,"880px"); }
 function otaText(cid){ const r=otaRec(cid), p=otaProg(r), cl=S.cfg.clients.find(c=>c.id===cid)||{};
   const L=[`Hello ${cl.person||cl.name||""},`,"",`OTA listing update for ${cl.name||""} (${fmtDate(todayIso())}):`,`${p.live} of ${p.tot} OTAs live.`,""];
   otaNames().forEach(n=>{ const o=r.o[n]; if(o.st==="Not needed") return; L.push(`${o.st==="Live"?"✅":o.st==="Not started"?"⏳":"🔄"} ${n}: ${o.st}${o.lid?" (ID "+o.lid+")":""}`); });
@@ -1857,7 +1857,7 @@ function agDlg(id){ const a=X().agreements.find(x=>x.id===id); if(!a) return; S.
   <label class="f" style="margin-top:10px">Services covered (one per line)<textarea class="in" style="min-height:80px" data-xg="services">${esc(a.services||"")}</textarea></label>
   <label class="f" style="margin-top:10px">Terms printed on the agreement<textarea class="in" style="min-height:150px" data-xg="terms">${esc(a.terms||DEF_ATERMS)}</textarea></label>
   <p class="note">These are standard terms to start from. Have a lawyer check them before you use them with clients.</p>
-  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Delete","agdel","danger")}<span>${xb("Fill services from price list","agfill","alt")} ${xb("Download PDF","agpdf","alt",`data-xid="${esc(a.id)}"`)} ${xb("Done","agclose")}</span></div>`,"820px"); }
+  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Delete","agdel","danger")}<span>${xb("Fill services from price list","agfill","alt")} ${xb("Email to client","agmail","alt")} ${xb("Download PDF","agpdf","alt",`data-xid="${esc(a.id)}"`)} ${xb("Done","agclose")}</span></div>`,"820px"); }
 function agPDF(id){ const a=X().agreements.find(x=>x.id===id); if(!a) return; if(!pdfOK()){ toast("PDF engine is not available"); return; } const C=S.cfg.company, cl=S.cfg.clients.find(c=>c.id===a.client)||{}, doc=newDoc(), H=297;
   let y=pdfHead(doc,(a.title||"Service agreement").toUpperCase(),a.start?fmtDate(a.start):"")+2;
   const brk=n=>{ if(y+(n||6)>H-16){ doc.addPage(); y=20; } };
@@ -1930,6 +1930,8 @@ const _ov=RENDER.overview; RENDER.overview=function(){ const html=_ov(); if(!S.c
 /* ---------- events ---------- */
 document.addEventListener("click",ev=>{ const t=ev.target.closest("[data-xa]"); if(!t||t.disabled) return; const a=t.dataset.xa, D=t.dataset; X();
   if(a==="otaopen") return otaDlg(D.xc);
+  if(a==="otamail"){ if(window.__svMail) window.__svMail.open("ota",S.otaC); return; }
+  if(a==="agmail"){ if(window.__svMail) window.__svMail.open("ag",S.agId); return; }
   if(a==="otaclose"){ closeDlg(); return render(); }
   if(a==="otashare"){ const o=otaText(S.otaC); window.open(waLink(o.ph,o.msg),"_blank"); return; }
   if(a==="otadel"){ if(confirm_("Remove "+clientName(S.otaC)+" from the OTA tracker? Its OTA statuses will be deleted.")){ delete S.cfg.otaTrack[S.otaC]; S.otaC=null; save("cfg"); closeDlg(); render(); } return; }
@@ -1972,6 +1974,122 @@ const onField=ev=>{ const t=ev.target, D=t.dataset; if(!S.cfg) return; X(); cons
 };
 document.addEventListener("change",onField); document.addEventListener("input",ev=>{ const D=ev.target.dataset; if(D.xo!=null||D.xg||D.xv!=null||(D.xot&&ev.target.tagName!=="SELECT")||D.xf==="venq") onField(ev); });
 window.__svExt={otaRec,agPDF,rfInvoice,incPay,DEF_ATERMS};
+})();
+
+/* ===== StayVize Desk: email (send from the Desk, automatic emails) ===== */
+(function(){
+const MDEF={auto:{invoice:false,receipt:false,due:false,overdue:false,summary:false},dueDays:3,overdueEvery:7,overdueMax:6,summaryTo:"",cc:"",tplDue:"",tplOverdue:""};
+const MC=()=>{ const c=S.cfg; c.mail=Object.assign({},MDEF,c.mail||{}); c.mail.auto=Object.assign({},MDEF.auto,c.mail.auto||{}); return c.mail; };
+const TPL_DUE="Hello {client},\n\nThis is a friendly reminder that invoice {no} for {amount} is due on {due}.\n\n{pay}\n\nIf you have already paid, please ignore this email or reply with the payment reference.\n\nRegards,\n{signatory}\n{company}";
+const TPL_OVER="Hello {client},\n\nInvoice {no} for {amount} was due on {due} and is now {days} day(s) overdue.\n\n{pay}\n\nPlease make the payment at the earliest and reply with the payment reference. If you have already paid, please ignore this email.\n\nRegards,\n{signatory}\n{company}";
+const xb=(label,a,cls,extra)=>`<button class="btn ${cls||""}" data-xm="${a}" ${extra||""} type="button">${label}</button>`;
+const online=()=>typeof TOK!=="undefined"&&TOK&&S.user;
+S.mailSt=S.mailSt||null;
+async function mailStatus(force){ if(!online()) return null; if(S.mailSt&&!force) return S.mailSt; try{ const r=await sb("GET","/mail/status"); S.mailSt=r.ok&&r.json?r.json:{ready:false,from:"",err:r.status}; }catch(e){ S.mailSt={ready:false,from:"",err:"net"}; } return S.mailSt; }
+const payTxt=()=>{ const B=S.cfg.billing, L=[]; if(B.upi) L.push("UPI: "+B.upi); if(B.acct) L.push("Bank: "+[B.acctName,B.bankName,"A/c "+B.acct,B.ifsc&&"IFSC "+B.ifsc].filter(Boolean).join(", ")); return L.length?"Payment details:\n"+L.join("\n"):""; };
+const sign=()=>{ const C=S.cfg.company; return "Regards,\n"+[C.signatory,C.legalName||C.name,[C.phone,C.accountsEmail].filter(Boolean).join(" | ")].filter(Boolean).join("\n"); };
+const ACC=()=>S.cfg.company.accountsEmail||"accounts@stayvize.com", SALES=()=>S.cfg.company.salesEmail||"sales@stayvize.com";
+const rsx=n=>"Rs "+Math.round(+n||0).toLocaleString("en-IN");
+
+/* capture a PDF instead of downloading it */
+const _pdfSave=pdfSave; pdfSave=function(doc,fn){ if(S._cap){ S._cap.push({name:fn,b64:doc.output("datauristring").split(",")[1]}); return; } return _pdfSave(doc,fn); };
+function grab(fn){ S._cap=[]; try{ fn(); } catch(e){ console.error(e); } const r=S._cap; S._cap=null; return r; }
+
+/* ---------- compose dialog ---------- */
+function mailDlg(o){ S.mo=o; const st=S.mailSt;
+  const note=!online()?'<div class="banner">Sign in to send email.</div>':!st?'<p class="note">Checking the email server…</p>':!st.ready?'<div class="banner">Email is not set up on the server yet. Add the mailbox details on Hostinger (StayVize_Desk/private/mail_config.php), then try again.</div>':`<p class="note">Sends from <b>${esc(st.aliases&&o.reply&&st.aliases.map(x=>x.toLowerCase()).includes(o.reply.toLowerCase())?o.reply:st.from)}</b>${o.reply?` · replies go to <b>${esc(o.reply)}</b>`:""}.</p>`;
+  openDlg(`<h2>${esc(o.title||"Send email")}</h2>${note}<div class="form"><label class="f">To<input class="in" type="text" id="xm-to" value="${esc(o.to||"")}" placeholder="name@hotel.com"></label><label class="f">CC (optional)<input class="in" type="text" id="xm-cc" value="${esc(o.cc||MC().cc||"")}" placeholder="separate with commas"></label></div>
+  <label class="f" style="margin-top:10px">Subject<input class="in" type="text" id="xm-sub" value="${esc(o.subject||"")}"></label>
+  <label class="f" style="margin-top:10px">Message<textarea class="in" id="xm-txt" style="min-height:230px">${esc(o.text||"")}</textarea></label>
+  ${o.attach?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="xm-att" checked> Attach <b>${esc(o.attName||"PDF")}</b></label>`:""}
+  <div class="pick" style="margin-top:14px;justify-content:flex-end">${xb("Cancel","close","alt")}${xb("Send email","send","",online()&&st&&st.ready?"":"disabled")}</div>`,"720px");
+  if(online()&&!st) mailStatus().then(()=>{ if(S.mo===o&&document.getElementById("dlg").open) mailDlg(o); }); }
+async function mailSend(){ const o=S.mo; if(!o) return; const to=document.getElementById("xm-to").value.trim(), cc=document.getElementById("xm-cc").value.trim(), subject=document.getElementById("xm-sub").value.trim(), text=document.getElementById("xm-txt").value;
+  if(!to){ toast("Enter the email address"); return; } const att=o.attach&&document.getElementById("xm-att")&&document.getElementById("xm-att").checked?grab(o.attach):[];
+  const btn=document.querySelector('[data-xm="send"]'); if(btn){ btn.disabled=true; btn.textContent="Sending…"; }
+  const r=await sb("POST","/mail/send",{to,cc,subject,text,attach:att,kind:o.kind||"other",ref:o.ref||"",reply_to:o.reply||""});
+  if(r.ok){ closeDlg(); toast("Email sent to "+to); if(o.after) o.after(to); return; }
+  if(btn){ btn.disabled=false; btn.textContent="Send email"; } toast((r.json&&(r.json.message||r.json.msg))||"Email not sent ("+r.status+")"); }
+async function autoSend(o){ const st=await mailStatus(); if(!st||!st.ready||!o.to) return false; const att=o.attach?grab(o.attach):[];
+  const r=await sb("POST","/mail/send",{to:o.to,subject:o.subject,text:o.text,attach:att,kind:o.kind,ref:o.ref,once:true,reply_to:o.reply||""});
+  if(r.ok&&!(r.json&&r.json.skipped)) toast(o.done||("Emailed to "+o.to)); else if(!r.ok) toast("Auto email failed: "+((r.json&&r.json.message)||r.status)); return r.ok; }
+
+/* ---------- what each email says ---------- */
+const cl=id=>S.cfg.clients.find(c=>c.id===id)||{};
+function invMail(id){ const i=invList().find(x=>x.id===id)||accAll("inv").find(x=>x.id===id); if(!i) return null; const c=cl(i.client), C=S.cfg.company, calc=invCalc(i), due=i.bal!=null&&i.bal>0?i.bal:calc.net;
+  return {title:"Email invoice "+i.no,kind:"invoice",reply:ACC(),ref:i.id,to:c.email||"",subject:`Invoice ${i.no} from ${C.name||"StayVize"} – ${rsx(due)}`,
+    text:`Hello ${c.person||c.name||""},\n\nPlease find attached invoice ${i.no} dated ${fmtDate(i.date)} for ${rsx(due)}${i.due?", due on "+fmtDate(i.due):""}.\n\n${payTxt()}\n\nPlease share the UTR or payment screenshot after paying.\n\n${sign()}`,
+    attach:()=>invoicePDF(accAll("inv").find(x=>x.id===id)||i),attName:"Invoice_"+i.no+".pdf"}; }
+function quoMail(id){ const q=(typeof quoList==="function"?quoList():accAll("quo")).find(x=>x.id===id); if(!q) return null; const c=cl(q.client), C=S.cfg.company, calc=invCalc(q);
+  return {title:"Email quotation "+q.no,kind:"quote",reply:SALES(),ref:q.id,to:c.email||"",subject:`Quotation ${q.no} from ${C.name||"StayVize"}`,
+    text:`Hello ${c.person||c.name||""},\n\nThank you for your interest in ${C.name||"StayVize"}. Please find attached our quotation ${q.no} for ${rsx(calc.total)}${q.due?", valid until "+fmtDate(q.due):""}.\n\nHappy to answer any questions or walk you through it on a call.\n\n${sign()}`,
+    attach:()=>invoicePDF(Object.assign({},accAll("quo").find(x=>x.id===id)||q,{_q:true})),attName:"Quotation_"+q.no+".pdf"}; }
+function rcpMail(id){ const p=accAll("pay").find(x=>x.id===id); if(!p) return null; const c=cl(p.client), inv=p.inv&&accAll("inv").find(i=>i.id===p.inv);
+  return {title:"Email receipt "+(p.no||""),kind:"receipt",reply:ACC(),ref:p.id,to:c.email||"",subject:`Payment received – ${rsx(p.amt)}${inv?" against invoice "+inv.no:""}`,
+    text:`Hello ${c.person||c.name||""},\n\nThank you! We have received ${rsx(p.amt)} on ${fmtDate(p.date)} by ${p.mode}${p.ref?" (ref "+p.ref+")":""}${inv?" against invoice "+inv.no:""}. The receipt is attached.\n\n${sign()}`,
+    attach:()=>receiptPDF(p),attName:"Receipt_"+(p.no||"payment")+".pdf"}; }
+function slipMail(){ const d=slipData(); if(!d) return null; const C=S.cfg.company, mon=MONTHS[S.m]+" "+S.y;
+  return {title:"Email payslip – "+d.e.name,kind:"payslip",reply:S.cfg.company.infoEmail||"",ref:d.e.id+"@"+S.y+"-"+(S.m+1),to:d.e.email||"",subject:`Payslip for ${mon} – ${C.name||"StayVize"}`,
+    text:`Hello ${d.e.name},\n\nPlease find attached your payslip for ${mon}.\n\nNet pay: ${rsx(d.s.net)}\n\nFor any question about your salary, reply to this email.\n\n${sign()}`,
+    attach:()=>payslipPDF([slipData()],`Payslip_${d.e.name.replace(/\s+/g,"_")}_${MS[S.m]}_${S.y}.pdf`),attName:`Payslip_${d.e.name.replace(/\s+/g,"_")}_${MS[S.m]}_${S.y}.pdf`}; }
+function confMail(){ const D=S.cf; if(!D) return null; const c=cl(D.client), C=S.cfg.company; const keep=JSON.parse(JSON.stringify(D));
+  return {title:"Email service confirmation",kind:"confirmation",reply:SALES(),ref:D.client+"@"+D.date,to:c.email||"",subject:`Service confirmation – ${C.name||"StayVize"} and ${c.name||""}`,
+    text:`Hello ${c.person||c.name||""},\n\nThank you for choosing ${C.name||"StayVize"}. Please find attached the service confirmation with the services and rates we agreed, effective ${fmtDate(D.date)}.\n\nPlease sign and send it back to confirm.\n\n${sign()}`,
+    attach:()=>{ const b=S.cf; S.cf=keep; try{ confPDF(); } finally{ S.cf=b; } },attName:"Confirmation_"+String(c.name||"client").replace(/[^\w]+/g,"_")+".pdf",after:()=>{ S.cf=keep; }}; }
+function agMail(id){ const g=(S.cfg.agreements||[]).find(x=>x.id===id); if(!g) return null; const c=cl(g.client), C=S.cfg.company;
+  return {title:"Email agreement",kind:"agreement",reply:SALES(),ref:g.id,to:c.email||"",subject:`${g.title||"Service agreement"} – ${C.name||"StayVize"} and ${c.name||""}`,
+    text:`Hello ${c.person||c.name||""},\n\nPlease find attached the ${String(g.title||"service agreement").toLowerCase()} between ${C.legalName||C.name} and ${c.name||"your hotel"}${g.start?", from "+fmtDate(g.start):""}${g.end?" to "+fmtDate(g.end):""}.\n\nPlease sign, stamp and send back a scanned copy.\n\n${sign()}`,
+    attach:()=>window.__svExt.agPDF(id),attName:"Agreement_"+String(c.name||"client").replace(/[^\w]+/g,"_")+".pdf"}; }
+function otaMail(cid){ const c=cl(cid), r=S.cfg.otaTrack&&S.cfg.otaTrack[cid]; if(!r) return null; const names=(S.cfg.otaNames&&S.cfg.otaNames.length)?S.cfg.otaNames:Object.keys(r.o);
+  const L=names.filter(n=>r.o[n]&&r.o[n].st!=="Not needed").map(n=>{ const o=r.o[n]; return `• ${n}: ${o.st}${o.lid?" (ID "+o.lid+")":""}${o.url?"\n  "+o.url:""}`; }); const live=names.filter(n=>r.o[n]&&r.o[n].st==="Live").length;
+  return {title:"Email OTA status",kind:"ota",reply:SALES(),ref:cid+"@"+todayIso(),to:c.email||"",subject:`OTA listing update – ${c.name||""}`,
+    text:`Hello ${c.person||c.name||""},\n\nHere is the OTA listing status for ${c.name||"your hotel"} as of ${fmtDate(todayIso())}: ${live} of ${L.length} live.\n\n${L.join("\n")}\n\n${sign()}`}; }
+const DOC={inv:invMail,quo:quoMail,rcp:rcpMail,slip:slipMail,conf:confMail,ag:agMail,ota:otaMail};
+window.__svMail={open:(k,id)=>{ const o=DOC[k]&&DOC[k](id); if(!o){ toast("Nothing to email"); return; } mailStatus(); mailDlg(o); }};
+
+/* ---------- buttons in existing screens ---------- */
+const addBtn=(html)=>{ const d=document.getElementById("dlg"); const p=d&&[...d.querySelectorAll(".pick")].pop(); if(p) p.insertAdjacentHTML("afterbegin",html+" "); };
+const _vi=viewInvoice; viewInvoice=function(id){ _vi(id); addBtn(xb("Email to client","open","",`data-k="inv" data-id="${esc(id)}"`)); };
+const _vq=viewQuote; viewQuote=function(id){ _vq(id); addBtn(xb("Email to client","open","",`data-k="quo" data-id="${esc(id)}"`)); };
+const _cd=confDialog; confDialog=function(cid){ _cd(cid); addBtn(xb("Email PDF","open","alt",`data-k="conf"`)); };
+const _rp=RENDER.payments; RENDER.payments=function(){ return _rp().replace(/(<button class="btn alt sm" data-ac="receipt" data-id="([^"]+)" type="button">Receipt PDF<\/button>)/g,(m,b,id)=>b+" "+xb("Email","open","alt sm",`data-k="rcp" data-id="${id}"`)); };
+const _ps=RENDER.payslip; RENDER.payslip=function(){ return _ps().replace('<button class="btn" data-pdf="slip" type="button">Download PDF</button>',m=>m+xb("Email payslip","open","alt",'data-k="slip"')); };
+
+/* ---------- automatic: new invoice, payment received ---------- */
+const _mk=makeInvoice; makeInvoice=function(o){ const inv=_mk(o); try{ const M=MC(); if(inv&&M.auto.invoice&&online()){ const c=cl(inv.client); if(c.email){ const id=inv.id; setTimeout(()=>{ const m=invMail(id); if(m) autoSend(Object.assign(m,{to:c.email,done:"Invoice "+inv.no+" emailed to "+c.email})); },400); } } }catch(e){ console.error(e); } return inv; };
+const _sp=savePayment; savePayment=function(){ const before=new Set(accAll("pay").map(p=>p.id)); _sp(); try{ const M=MC(); if(!M.auto.receipt||!online()) return; accAll("pay").filter(p=>!before.has(p.id)).forEach(p=>{ const c=cl(p.client); if(!c.email) return; setTimeout(()=>{ const m=rcpMail(p.id); if(m) autoSend(Object.assign(m,{to:c.email,done:"Receipt emailed to "+c.email})); },400); }); }catch(e){ console.error(e); } };
+
+/* ---------- Settings: email card ---------- */
+function mailCard(){ const M=MC(), st=S.mailSt, A=M.auto, adm=!S.user||S.user.role==="admin";
+  const Y=(k,l,hint)=>`<label class="f">${l}<select class="in" data-xmf="auto.${k}" ${adm?"":"disabled"}><option value="1" ${A[k]?"selected":""}>On</option><option value="" ${!A[k]?"selected":""}>Off</option></select>${hint?`<span class="note">${hint}</span>`:""}</label>`;
+  const N=(k,l,hint)=>`<label class="f">${l}<input class="in" type="number" min="0" data-xmf="${k}" value="${esc(M[k])}" ${adm?"":"disabled"}>${hint?`<span class="note">${hint}</span>`:""}</label>`;
+  const T=(k,l)=>`<label class="f">${l}<input class="in" type="text" data-xmf="${k}" value="${esc(M[k]||"")}" ${adm?"":"disabled"}></label>`;
+  const stat=!online()?"Sign in to see the email status.":!st?"Checking…":st.ready?`✅ Connected. Emails go from <b>${esc(st.from)}</b>.`:"⚠️ Not set up on the server yet. Add the mailbox details in StayVize_Desk/private/mail_config.php on Hostinger.";
+  if(online()&&!st) setTimeout(()=>mailStatus().then(()=>{ if(S.view==="settings") render(); }),0);
+  return `<div class="card" id="mailcard"><h2>Email</h2><p class="note">${stat}</p>
+  <div class="form">${Y("invoice","Email each new invoice to the client","PDF attached, as soon as it is created (also from Recurring and the fee sheet)")}${Y("receipt","Email a receipt when a payment is recorded")}${Y("due","Reminder before the due date")}${N("dueDays","…days before the due date")}${Y("overdue","Reminder when an invoice is overdue")}${N("overdueEvery","…then repeat every (days)")}${N("overdueMax","…at most this many times")}${Y("summary","Daily summary email to me","Overdue, due this week, renewals, tasks and lead follow-ups")}${T("summaryTo","Send the daily summary to")}${T("cc","Always CC (optional)")}</div>
+  <p class="note" style="margin-top:8px">Reminders and the daily summary are sent by the server every morning (Hostinger cron job), even when nobody has the Desk open. The client's email is taken from Clients.</p>
+  <details style="margin-top:10px"><summary><b>Reminder wording</b></summary><p class="note">You can use {client} {hotel} {no} {amount} {due} {days} {pay} {signatory} {company}.</p>
+  <label class="f">Before due date<textarea class="in" style="min-height:150px" data-xmf="tplDue" ${adm?"":"disabled"}>${esc(M.tplDue||TPL_DUE)}</textarea></label>
+  <label class="f" style="margin-top:8px">Overdue<textarea class="in" style="min-height:150px" data-xmf="tplOverdue" ${adm?"":"disabled"}>${esc(M.tplOverdue||TPL_OVER)}</textarea></label></details>
+  <div class="pick" style="margin-top:12px">${xb("Send a test email","test","alt",online()&&st&&st.ready?"":"disabled")}${xb("Show email log","log","alt",online()?"":"disabled")}${xb("Check again","recheck","alt",online()?"":"disabled")}</div><div id="xm-log"></div></div>`; }
+const _vs=RENDER.settings; RENDER.settings=function(){ const h=_vs(); return h+mailCard(); };
+
+/* ---------- events ---------- */
+document.addEventListener("click",async ev=>{ const t=ev.target.closest("[data-xm]"); if(!t||t.disabled) return; const a=t.dataset.xm;
+  if(a==="open") return window.__svMail.open(t.dataset.k,t.dataset.id);
+  if(a==="close"){ const o=S.mo; closeDlg(); if(o&&o.kind==="confirmation"&&o.after) o.after(); S.mo=null; return; }
+  if(a==="send") return mailSend();
+  if(a==="test"){ const C=S.cfg.company; mailDlg({title:"Send a test email",kind:"test",to:MC().summaryTo||C.accountsEmail||"",subject:"Test email from the StayVize Business Desk",text:"This is a test email from the StayVize Business Desk.\n\nIf you can read this, email is working.\n\n"+sign()}); return; }
+  if(a==="recheck"){ S.mailSt=null; await mailStatus(true); return render(); }
+  if(a==="log"){ const r=await sb("GET","/mail/log?limit=60"); const L=r.ok&&Array.isArray(r.json)?r.json:[]; const box=document.getElementById("xm-log"); if(!box) return;
+    const KN={invoice:"Invoice",quote:"Quotation",receipt:"Receipt",payslip:"Payslip",confirmation:"Confirmation",agreement:"Agreement",ota:"OTA status",due:"Reminder (due)",overdue:"Reminder (overdue)",summary:"Daily summary",test:"Test",other:"Other"};
+    box.innerHTML=r.ok?(L.length?`<div class="tablewrap" style="border-radius:10px;margin-top:10px"><table style="min-width:0"><thead><tr><th class="l">When</th><th class="l">What</th><th class="l">To</th><th class="l">Subject</th><th>Result</th></tr></thead><tbody>${L.map(x=>{ const d=new Date(x.created_at+(/Z|[+-]\d\d:?\d\d$/.test(x.created_at)?"":"Z")); return `<tr><td class="l" style="white-space:nowrap">${isNaN(d)?esc(x.created_at):d.toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</td><td class="l">${esc(KN[x.kind]||x.kind)}</td><td class="l">${esc(x.to_addr)}</td><td class="l">${esc(x.subject)}</td><td>${+x.ok?'<span class="pill paid">Sent</span>':`<span class="pill bad" title="${esc(x.err||"")}">Failed</span>`}</td></tr>`; }).join("")}</tbody></table></div>`:'<p class="note">No emails sent yet.</p>'):`<p class="note">Could not load the log (${r.status}).</p>`; return; }
+});
+document.addEventListener("change",ev=>{ const t=ev.target, k=t.dataset.xmf; if(!k||!S.cfg) return; const M=MC();
+  if(k.startsWith("auto.")) M.auto[k.slice(5)]=!!t.value; else if(["dueDays","overdueEvery","overdueMax"].includes(k)) M[k]=t.value===""?MDEF[k]:Math.max(k==="dueDays"?0:1,+t.value||0); else M[k]=t.value;
+  if((k==="tplDue"&&t.value.trim()===TPL_DUE.trim())||(k==="tplOverdue"&&t.value.trim()===TPL_OVER.trim())) M[k]="";
+  save("cfg"); toast("Saved"); });
 })();
 
 </script>
