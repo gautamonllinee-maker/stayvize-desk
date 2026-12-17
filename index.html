@@ -1792,5 +1792,184 @@ document.getElementById("themeBtn").onclick=()=>{ const r=document.documentEleme
 addEventListener("hashchange",()=>{ const h=location.hash.slice(1); if(RENDER[h]&&h!==S.view){ S.view=h; render(); } });
 (async()=>{ const h=location.hash.slice(1); if(RENDER[h]) S.view=h; setSave("idle","Loading…"); render(); await loadAll(); startAuth(); })();
 </script>
+<script id="sv-ext-work">
+(function(){ const st=document.createElement("style"); st.textContent="input[type=url],input[type=month],input[type=tel],input[type=email],input[type=search]{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-height:38px}input.in[type=url],input.in[type=month],input.in[type=tel],input.in[type=email],input.in[type=search]{background:var(--input)}button.btn[disabled]{opacity:.45;cursor:not-allowed}"; document.head.appendChild(st); })();
+/* ===== StayVize Desk: OTA tracker, agreements, revenue fee sheet, vendors, incentives ===== */
+(function(){
+const DEF_OTAS=["MakeMyTrip","Goibibo","Booking.com","Agoda","Airbnb","Expedia","Cleartrip","EaseMyTrip","Yatra","Google Hotel Ads"];
+const OTA_ST=["Not started","In progress","Submitted","Live","Not needed"];
+const VEN_TYPES=["Photographer","Videographer","Designer","Freelancer","Printer","Other"];
+const DEF_ATERMS="1. Fees are exclusive of GST and other applicable taxes unless stated otherwise.\n2. Invoices are payable within the due date shown on each invoice. Services may be paused if payment is overdue by more than 15 days.\n3. Either party may end this agreement by giving written notice as stated above. Fees for the notice period remain payable.\n4. The hotel gives StayVize access to the OTA extranets, Google Business Profile and other accounts needed for the services. The hotel remains the owner of all its accounts, listings and data.\n5. StayVize will keep the hotel's information confidential and use it only to deliver the services.\n6. Third-party costs (OTA commissions, advertising spend, photoshoot and similar) are paid by the hotel directly and are not part of StayVize's fees.\n7. This agreement renews only when both parties confirm the renewal in writing.";
+const X=()=>{ const c=S.cfg; c.otaTrack=c.otaTrack||{}; c.agreements=c.agreements||[]; c.revfee=c.revfee||{}; c.vendors=c.vendors||[]; c.incentives=c.incentives||[]; c.incRule=c.incRule||{pct:10}; return c; };
+const otaNames=()=>(X().otaNames&&S.cfg.otaNames.length)?S.cfg.otaNames:DEF_OTAS;
+const ymNow=()=>todayIso().slice(0,7);
+const ymLabel=ym=>MONTHS[+ym.slice(5)-1]+" "+ym.slice(0,4);
+const empName=id=>{ const e=S.cfg.employees.find(x=>x.id===id); return e?e.name:"-"; };
+const xb=(label,a,cls,extra)=>`<button class="btn ${cls||""}" data-xa="${a}" ${extra||""} type="button">${label}</button>`;
+const xin=(attr,v,type,w,label,more)=>`<input class="in" type="${type||"text"}" ${attr} value="${esc(v==null?"":v)}" ${w?`style="width:${w}px"`:""} aria-label="${esc(label||"field")}" ${more||""}>`;
+const xsel=(attr,opts,cur,label,w)=>`<select class="in" ${attr} aria-label="${esc(label||"choose")}" ${w?`style="width:${w}px"`:""}>${opts.map(o=>{ const v=Array.isArray(o)?o[0]:o, t=Array.isArray(o)?o[1]:o; return `<option value="${esc(v)}" ${String(v)===String(cur)?"selected":""}>${esc(t)}</option>`; }).join("")}</select>`;
+const clientsOpt=()=>[["","Choose hotel"]].concat(S.cfg.clients.map(c=>[c.id,c.name]));
+const empOpt=()=>[["","Choose staff"]].concat(S.cfg.employees.filter(e=>e.name).map(e=>[e.id,e.name]));
+const waLink=(ph,msg)=>{ let p=String(ph||"").replace(/\D/g,""); if(p.length===10) p="91"+p; return "https://wa.me/"+p+(msg?"?text="+encodeURIComponent(msg):""); };
+
+/* ---------- OTA tracker ---------- */
+const OPILL={"Live":"paid","In progress":"pend","Submitted":"pend","Not started":"none","Not needed":"none"};
+function otaRec(cid){ const T=X().otaTrack; const r=T[cid]=T[cid]||{start:todayIso(),photo:"",photographer:"",notes:"",o:{}}; otaNames().forEach(n=>{ r.o[n]=r.o[n]||{st:"Not started",lid:"",url:"",d:""}; }); return r; }
+function otaProg(r){ const N=otaNames().filter(n=>!r.o[n]||r.o[n].st!=="Not needed"); const live=N.filter(n=>r.o[n]&&r.o[n].st==="Live").length; return {live,tot:N.length,pct:N.length?Math.round(live*100/N.length):0}; }
+function vOta(){ const T=X().otaTrack, ids=Object.keys(T).filter(id=>S.cfg.clients.some(c=>c.id===id)), names=otaNames();
+  if(S.otaC&&!T[S.otaC]) S.otaC=null;
+  const addSel=xsel('data-xf="otaadd"',[["","+ Add hotel to tracker"]].concat(S.cfg.clients.filter(c=>!T[c.id]).map(c=>[c.id,c.name])),"","Add hotel",230);
+  let h=head("OTA onboarding tracker","Every hotel's listing status on each OTA. Open a hotel to update status, listing IDs and links; share the progress with the hotel on WhatsApp.",addSel+xb("Edit OTA list","otalist","alt"));
+  const all=ids.map(id=>otaProg(T[id])), done=all.filter(p=>p.tot&&p.live===p.tot).length;
+  h+=`<div class="tiles"><div class="tile"><span>Hotels in tracker</span><strong>${ids.length}</strong></div><div class="tile good"><span>Fully live</span><strong>${done}</strong></div><div class="tile warn"><span>In progress</span><strong>${ids.length-done}</strong></div><div class="tile"><span>Total live listings</span><strong>${all.reduce((a,p)=>a+p.live,0)}</strong></div></div>`;
+  if(!ids.length) return h+'<div class="card empty">No hotels yet. Pick a hotel above to start tracking its OTA listings.</div>';
+  h+=`<div class="tablewrap"><table><thead><tr><th class="l">Hotel</th><th>Live</th>${names.map(n=>`<th style="font-size:11px">${esc(n)}</th>`).join("")}<th></th></tr></thead><tbody>${ids.map(id=>{ const r=T[id], p=otaProg(r); return `<tr><td class="l"><b>${esc(clientName(id))}</b><br><span class="note">Started ${fmtDate(r.start)||"-"}${r.photo?" · photoshoot "+fmtDate(r.photo):""}</span></td><td><b>${p.live}/${p.tot}</b><br><span class="note">${p.pct}%</span></td>${names.map(n=>{ const o=r.o[n]||{st:"Not started"}; return `<td><span class="pill ${OPILL[o.st]||"none"}" title="${esc(n+": "+o.st)}">${esc(o.st==="Not started"?"–":o.st==="Not needed"?"N/A":o.st)}</span></td>`; }).join("")}<td style="white-space:nowrap">${xb("Open","otaopen","sm",`data-xc="${esc(id)}"`)}</td></tr>`; }).join("")}</tbody></table></div>`;
+  return h; }
+function otaDlg(cid){ S.otaC=cid; const r=otaRec(cid), p=otaProg(r), V=X().vendors.filter(v=>v.type==="Photographer");
+  openDlg(`<h2>${esc(clientName(cid))} – OTA listings</h2><p class="note">${p.live} of ${p.tot} live (${p.pct}%). Changes save as you type.</p>
+  <div class="form"><label class="f">Onboarding started<input class="in" type="date" data-xo="start" value="${esc(r.start)}"></label><label class="f">Photoshoot date<input class="in" type="date" data-xo="photo" value="${esc(r.photo)}"></label><label class="f">Photographer (reference)<input class="in" type="text" data-xo="photographer" value="${esc(r.photographer)}" list="xvenph" placeholder="Name and phone"></label></div>
+  <datalist id="xvenph">${V.map(v=>`<option value="${esc(v.name+(v.phone?", "+v.phone:""))}">`).join("")}</datalist>
+  <div class="tablewrap" style="border-radius:10px;margin-top:10px"><table style="min-width:0"><thead><tr><th class="l">OTA</th><th>Status</th><th class="l">Listing / property ID</th><th class="l">Listing link</th><th>Live date</th></tr></thead><tbody>${otaNames().map(n=>{ const o=r.o[n]; const a=`data-xot="${esc(n)}"`; return `<tr><td class="l"><b>${esc(n)}</b></td><td>${xsel(a+' data-xk="st"',OTA_ST,o.st,"Status",130)}</td><td>${xin(a+' data-xk="lid"',o.lid,"text",130,"Listing ID")}</td><td>${xin(a+' data-xk="url"',o.url,"url",200,"Link")}${o.url&&/^https?:\/\//.test(o.url)?` <a href="${esc(o.url)}" target="_blank" rel="noopener">Open</a>`:""}</td><td>${xin(a+' data-xk="d"',o.d,"date",null,"Live date")}</td></tr>`; }).join("")}</tbody></table></div>
+  <label class="f" style="margin-top:10px">Notes<textarea class="in" style="min-height:60px" data-xo="notes">${esc(r.notes)}</textarea></label>
+  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Remove from tracker","otadel","danger")}<span>${xb("Share status on WhatsApp","otashare","alt")} ${xb("Done","otaclose")}</span></div>`,"880px"); }
+function otaText(cid){ const r=otaRec(cid), p=otaProg(r), cl=S.cfg.clients.find(c=>c.id===cid)||{};
+  const L=[`Hello ${cl.person||cl.name||""},`,"",`OTA listing update for ${cl.name||""} (${fmtDate(todayIso())}):`,`${p.live} of ${p.tot} OTAs live.`,""];
+  otaNames().forEach(n=>{ const o=r.o[n]; if(o.st==="Not needed") return; L.push(`${o.st==="Live"?"✅":o.st==="Not started"?"⏳":"🔄"} ${n}: ${o.st}${o.lid?" (ID "+o.lid+")":""}`); });
+  L.push("","Regards,",S.cfg.company.signatory||"",S.cfg.company.name||""); return {msg:L.join("\n"),ph:cl.phone}; }
+
+/* ---------- Agreements ---------- */
+function agStatus(a){ const t=todayIso(), soon=addDays(t,+a.remind||30); if(a.renewed) return ["Renewed","none"]; if(!a.end) return [a.signed?"Active":"Not signed",a.signed?"paid":"pend"]; if(a.end<t) return ["Expired","bad"]; if(a.end<=soon) return ["Renew soon","pend"]; return [a.signed?"Active":"Not signed",a.signed?"paid":"pend"]; }
+function agDue(){ return X().agreements.filter(a=>{ const s=agStatus(a)[0]; return s==="Renew soon"||s==="Expired"; }); }
+function vAgreements(){ const A=X().agreements, st=A.map(agStatus);
+  let h=head("Agreements and renewals","Every client agreement or MoU with its dates. You get a reminder before it ends; renew it in one click and download the agreement PDF.",xb("Add agreement","agadd"));
+  const cnt=k=>st.filter(s=>s[0]===k).length;
+  h+=`<div class="tiles"><div class="tile good"><span>Active</span><strong>${cnt("Active")}</strong></div><div class="tile warn"><span>Renew soon</span><strong>${cnt("Renew soon")}</strong></div><div class="tile bad"><span>Expired</span><strong>${cnt("Expired")}</strong></div><div class="tile"><span>Not signed yet</span><strong>${cnt("Not signed")}</strong></div></div>`;
+  if(!A.length) return h+'<div class="card empty">No agreements yet. Add one for each client you have signed (or are about to sign).</div>';
+  const rows=A.map((a,i)=>({a,i,s:agStatus(a)})).sort((x,y)=>(x.a.renewed?1:0)-(y.a.renewed?1:0)||String(x.a.end||"9").localeCompare(String(y.a.end||"9")));
+  h+=`<div class="tablewrap"><table><thead><tr><th class="l">Client</th><th class="l">Agreement</th><th>Start</th><th>End</th><th class="l">Fee</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(({a,s})=>`<tr><td class="l"><b>${esc(clientName(a.client))}</b></td><td class="l">${esc(a.title||"Service agreement")}${a.link&&/^https?:\/\//.test(a.link)?` · <a href="${esc(a.link)}" target="_blank" rel="noopener">signed copy</a>`:""}</td><td>${fmtDate(a.start)||"-"}</td><td>${fmtDate(a.end)||"-"}</td><td class="l" style="white-space:normal;min-width:160px;max-width:260px">${esc(a.fee||"-")}</td><td><span class="pill ${s[1]}">${s[0]}</span></td><td style="white-space:nowrap">${xb("Open","agopen","sm",`data-xid="${esc(a.id)}"`)} ${xb("PDF","agpdf","alt sm",`data-xid="${esc(a.id)}"`)} ${!a.renewed&&a.end?xb("Renew","agrenew","alt sm",`data-xid="${esc(a.id)}"`):""}</td></tr>`).join("")}</tbody></table></div>`;
+  return h; }
+function agDlg(id){ const a=X().agreements.find(x=>x.id===id); if(!a) return; S.agId=id; const F=(k,l,type)=>`<label class="f">${l}<input class="in" type="${type||"text"}" data-xg="${k}" value="${esc(a[k]==null?"":a[k])}"></label>`;
+  openDlg(`<h2>Agreement – ${esc(clientName(a.client))}</h2><div class="form"><label class="f">Client${xsel('data-xg="client"',clientsOpt(),a.client,"Client")}</label>${F("title","Title (e.g. Service agreement, MoU)")}${F("start","Start date","date")}${F("end","End date","date")}${F("fee","Fee (e.g. 8% of net revenue + ₹1,500 per month)")}${F("notice","Notice period (days)","number")}${F("remind","Remind before end (days)","number")}<label class="f">Signed by both?${xsel('data-xg="signed"',[["1","Yes"],["","Not yet"]],a.signed?"1":"","Signed")}</label>${F("link","Signed copy link (Google Drive)","url")}</div>
+  <label class="f" style="margin-top:10px">Services covered (one per line)<textarea class="in" style="min-height:80px" data-xg="services">${esc(a.services||"")}</textarea></label>
+  <label class="f" style="margin-top:10px">Terms printed on the agreement<textarea class="in" style="min-height:150px" data-xg="terms">${esc(a.terms||DEF_ATERMS)}</textarea></label>
+  <p class="note">These are standard terms to start from. Have a lawyer check them before you use them with clients.</p>
+  <div class="pick" style="margin-top:14px;justify-content:space-between">${xb("Delete","agdel","danger")}<span>${xb("Fill services from price list","agfill","alt")} ${xb("Download PDF","agpdf","alt",`data-xid="${esc(a.id)}"`)} ${xb("Done","agclose")}</span></div>`,"820px"); }
+function agPDF(id){ const a=X().agreements.find(x=>x.id===id); if(!a) return; if(!pdfOK()){ toast("PDF engine is not available"); return; } const C=S.cfg.company, cl=S.cfg.clients.find(c=>c.id===a.client)||{}, doc=newDoc(), H=297;
+  let y=pdfHead(doc,(a.title||"Service agreement").toUpperCase(),a.start?fmtDate(a.start):"")+2;
+  const brk=n=>{ if(y+(n||6)>H-16){ doc.addPage(); y=20; } };
+  const para=(t,o)=>{ o=o||{}; doc.setFont("helvetica",o.b?"bold":(o.i?"italic":"normal")); doc.setFontSize(o.fs||9.5); doc.setTextColor(...(o.c||[18,38,63])); doc.splitTextToSize(String(t).replace(/₹\s?/g,"Rs "),o.w||190).forEach(l=>{ brk(5); doc.text(l,o.x||10,y); y+=o.lh||4.9; }); };
+  const lbl=t=>{ brk(10); y+=2; doc.setFont("helvetica","bold"); doc.setFontSize(8); doc.setTextColor(176,141,87); doc.text(t,10,y); y+=5; };
+  para("This agreement is made between:",{});
+  y+=1; para((C.legalName||C.name)+(C.name&&C.legalName?" (brand: "+C.name+")":""),{b:true}); if(C.address) para(C.address,{c:[71,85,105],fs:8.5}); if(C.gstin) para("GSTIN: "+C.gstin,{c:[71,85,105],fs:8.5}); para('("StayVize")',{i:true,fs:8.5,c:[71,85,105]});
+  y+=2; para("and",{}); y+=1; para(cl.name||"(client)",{b:true}); [cl.address,cl.city,cl.gstin&&"GSTIN: "+cl.gstin,cl.person&&"Represented by: "+cl.person].filter(Boolean).forEach(t=>para(t,{c:[71,85,105],fs:8.5})); para('("the Hotel")',{i:true,fs:8.5,c:[71,85,105]});
+  lbl("TERM"); para("From "+(a.start?fmtDate(a.start):"the date of signing")+(a.end?" to "+fmtDate(a.end):", until ended by either party")+"."+(+a.notice?" Either party may end it with "+a.notice+" days' written notice.":""),{fs:9});
+  const sv=String(a.services||"").split("\n").map(s=>s.trim()).filter(Boolean);
+  if(sv.length){ lbl("SERVICES"); sv.forEach((s,i)=>para((i+1)+". "+s,{fs:9})); }
+  if(a.fee){ lbl("FEES"); para(a.fee,{fs:9}); }
+  lbl("TERMS"); para(a.terms||DEF_ATERMS,{fs:8.5,c:[71,85,105],lh:4.5});
+  y+=8; brk(40); doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(18,38,63); const L1=doc.splitTextToSize("For "+(C.legalName||C.name),86), L2=doc.splitTextToSize("For "+(cl.name||"the Hotel"),86); doc.text(L1,10,y); doc.text(L2,112,y); y+=Math.max(L1.length,L2.length)*4.4+16; doc.setDrawColor(18,38,63); doc.line(10,y,96,y); doc.line(112,y,198,y); doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.text("Authorised signatory: "+(C.signatory||""),10,y+4.5); doc.text("Name, signature, seal and date",112,y+4.5); doc.text("Date:",10,y+10);
+  const n=doc.getNumberOfPages(); for(let p=1;p<=n;p++){ doc.setPage(p); doc.setFillColor(18,38,63); doc.rect(0,H-9,210,9,"F"); doc.setFont("helvetica","normal"); doc.setFontSize(7); doc.setTextColor(255,255,255); doc.text([(C.name||"").toUpperCase(),C.phone,C.infoEmail,C.website,"Page "+p+" of "+n].filter(Boolean).join("  |  "),105,H-3.6,{align:"center"}); }
+  pdfSave(doc,"Agreement_"+String(cl.name||"client").replace(/[^\w]+/g,"_")+".pdf"); }
+
+/* ---------- Revenue fee sheet ---------- */
+const rmSvc=()=>S.cfg.services.find(s=>s.basis==="pct")||{name:"Revenue Management Service",desc:"Revenue management fee",rate:8,sac:""};
+function rfRec(cid){ const R=X().revfee; return R[cid]=R[cid]||{pct:+rmSvc().rate||8,gst:S.cfg.billing.gstOn?+S.cfg.billing.gstRate||0:0,m:{}}; }
+const invById=id=>accAll("inv").find(i=>i.id===id);
+function vRevfee(){ const R=X().revfee, ym=S.rfM||(S.rfM=ymNow()), ids=Object.keys(R).filter(id=>S.cfg.clients.some(c=>c.id===id)), yr=+ym.slice(0,4);
+  const months=[]; for(let i=11;i>=0;i--){ const d=new Date(+ym.slice(0,4),+ym.slice(5)-1-i,1); months.push(d.getFullYear()+"-"+pad(d.getMonth()+1)); }
+  const addSel=xsel('data-xf="rfadd"',[["","+ Add hotel"]].concat(S.cfg.clients.filter(c=>!R[c.id]).map(c=>[c.id,c.name])),"","Add hotel",200);
+  const rows=ids.map(id=>{ const r=R[id], e=r.m[ym]||{}, nr=+e.nr||0, fee=Math.round(nr*(+r.pct||0)/100), inv=e.inv&&invById(e.inv); return {id,r,e,nr,fee,inv}; });
+  const ready=rows.filter(x=>x.nr>0&&!x.inv).length;
+  let h=head("Revenue management fee sheet","Enter each hotel's net revenue for the month. The fee is worked out from its %, and you can make the invoice in one click. Hotels billed here should not also be on Recurring as a % item, or they will be billed twice.",`<input class="in" type="month" data-xf="rfm" value="${esc(ym)}" aria-label="Month">`+addSel+xb(`Create ${ready} invoice${ready===1?"":"s"}`,"rfall","",ready?"":"disabled"));
+  const T=rows.reduce((a,x)=>({nr:a.nr+x.nr,fee:a.fee+x.fee}),{nr:0,fee:0});
+  h+=`<div class="tiles"><div class="tile"><span>Hotels on the sheet</span><strong>${ids.length}</strong></div><div class="tile"><span>Net revenue, ${MS[+ym.slice(5)-1]} ${yr}</span><strong>${inr(T.nr)}</strong></div><div class="tile good"><span>Fees, ${MS[+ym.slice(5)-1]} ${yr} (before GST)</span><strong>${inr(T.fee)}</strong></div><div class="tile warn"><span>Revenue still to enter</span><strong>${rows.filter(x=>!x.nr).length}</strong></div></div>`;
+  if(!ids.length) return h+'<div class="card empty">No hotels yet. Add the hotels you charge a % of net revenue.</div>';
+  h+=`<div class="card"><h2>${ymLabel(ym)}</h2><div class="tablewrap" style="border-radius:10px"><table style="min-width:0"><thead><tr><th class="l">Hotel</th><th>Fee %</th><th>GST %</th><th>Net revenue ₹</th><th>Fee ₹</th><th>With GST ₹</th><th>Invoice</th><th></th></tr></thead><tbody>${rows.map(x=>`<tr><td class="l"><b>${esc(clientName(x.id))}</b></td><td>${xin(`data-xr="pct" data-xc="${esc(x.id)}"`,x.r.pct,"number",70,"Fee %",'step="0.1" min="0"')}</td><td>${xin(`data-xr="gst" data-xc="${esc(x.id)}"`,x.r.gst,"number",60,"GST %",'min="0"')}</td><td>${xin(`data-xr="nr" data-xc="${esc(x.id)}"`,x.e.nr,"number",130,"Net revenue",(x.inv?"disabled":"")+' min="0"')}</td><td class="num"><b>${num(x.fee)}</b></td><td class="num">${num(x.fee*(1+(+x.r.gst||0)/100))}</td><td>${x.inv?`<span class="pill paid">${esc(x.inv.no)}</span>`:(x.nr?'<span class="pill pend">Not billed</span>':'<span class="pill none">Enter revenue</span>')}</td><td style="white-space:nowrap">${x.inv?"":xb("Create invoice","rfone","sm",`data-xc="${esc(x.id)}"${x.nr?"":" disabled"}`)} ${xb("Remove","rfdel","danger sm",`data-xc="${esc(x.id)}"`)}</td></tr>`).join("")}</tbody></table></div></div>`;
+  h+=`<div class="card"><h2>Last 12 months (fee before GST)</h2><div class="tablewrap" style="border-radius:10px"><table><thead><tr><th class="l">Hotel</th>${months.slice(0,12).map(m=>`<th>${MS[+m.slice(5)-1]} ${m.slice(2,4)}</th>`).join("")}<th>Total</th></tr></thead><tbody>${ids.map(id=>{ const r=R[id]; let tot=0; return `<tr><td class="l"><b>${esc(clientName(id))}</b></td>${months.slice(0,12).map(m=>{ const e=r.m[m]; const f=e&&+e.nr?Math.round(+e.nr*(+r.pct||0)/100):0; tot+=f; return `<td class="num" title="${e&&+e.nr?"Net revenue "+inr(e.nr):""}">${f?num(f):"-"}</td>`; }).join("")}<td class="num"><b>${num(tot)}</b></td></tr>`; }).join("")}</tbody></table></div></div>`;
+  return h; }
+function rfInvoice(cid,ym){ const r=rfRec(cid), e=r.m[ym]; if(!e||!(+e.nr>0)) return null; if(e.inv&&invById(e.inv)) return null; const y=+ym.slice(0,4), m=+ym.slice(5)-1, sv=rmSvc();
+  const dt=todayIso(); if(ym>dt.slice(0,7)){ toast("You can bill a month only after it starts"); return null; } if(!S.acc[+dt.slice(0,4)]){ toast("Date out of range"); return null; }
+  const inv=makeInvoice({client:cid,date:dt,due:dueDaysAdd(dt),items:[{s:sv.name,d:(sv.desc||"Revenue management fee")+" ("+ymLabel(ym)+")",sac:sv.sac||"",basis:"pct",r:+r.pct||0,q:+e.nr,m:""}],gst:+r.gst||0,period:fmtDate(iso(y,m,1))+" to "+fmtDate(iso(y,m,dim(y,m))),notes:""});
+  if(inv){ e.inv=inv.id; } return inv; }
+
+/* ---------- Vendors ---------- */
+function vVendors(){ const V=X().vendors, f=S.venF||"", q=(S.venQ||"").toLowerCase();
+  const list=V.map((v,i)=>({v,i})).filter(({v})=>(!f||v.type===f)&&(!q||[v.name,v.city,v.phone,v.notes].join(" ").toLowerCase().includes(q)));
+  let h=head("Vendors and partners","Photographers and other people you refer to hotels. They are only a reference: hotels pay them directly.",xsel('data-xf="venf"',[["","All types"]].concat(VEN_TYPES),f,"Type",150)+`<input class="in" type="search" data-xf="venq" value="${esc(S.venQ||"")}" placeholder="Search name or city" style="width:180px" aria-label="Search">`+xb("Add vendor","venadd"));
+  if(!V.length) return h+'<div class="card empty">No vendors yet. Add the photographers you work with, city-wise.</div>';
+  h+=`<div class="tablewrap"><table><thead><tr><th class="l">Name</th><th>Type</th><th class="l">City</th><th class="l">Phone</th><th class="l">Email</th><th>Usual rate ₹</th><th class="l">Notes</th><th></th></tr></thead><tbody>${list.map(({v,i})=>{ const a=`data-xv="${i}"`; return `<tr><td>${xin(a+' data-xk="name"',v.name,"text",150,"Name")}</td><td>${xsel(a+' data-xk="type"',VEN_TYPES,v.type,"Type",130)}</td><td>${xin(a+' data-xk="city"',v.city,"text",110,"City")}</td><td>${xin(a+' data-xk="phone"',v.phone,"tel",120,"Phone")}</td><td>${xin(a+' data-xk="email"',v.email,"email",160,"Email")}</td><td>${xin(a+' data-xk="rate"',v.rate,"text",100,"Rate")}</td><td>${xin(a+' data-xk="notes"',v.notes,"text",200,"Notes")}</td><td style="white-space:nowrap">${v.phone?`<a class="btn alt sm" href="${esc(waLink(v.phone))}" target="_blank" rel="noopener">WhatsApp</a> `:""}${v.type==="Photographer"?xb("Use on documents","venuse","alt sm",`data-xi="${i}"`)+" ":""}${xb("Delete","vendel","danger sm",`data-xi="${i}"`)}</td></tr>`; }).join("")}</tbody></table></div>${list.length?"":'<p class="note">Nothing matches the filter.</p>'}`;
+  return h; }
+
+/* ---------- Incentives ---------- */
+function incAmt(x){ return x.amt===""||x.amt==null?Math.round((+x.value||0)*(+X().incRule.pct||0)/100):+x.amt; }
+function vIncentives(){ const I=X().incentives, R=S.cfg.incRule, won=S.cfg.leads.filter(l=>l.status==="Won"&&!I.some(x=>x.lead===l.hotel));
+  const pend=I.filter(x=>x.status==="Pending"), byE={}; pend.forEach(x=>{ byE[x.emp]=(byE[x.emp]||0)+incAmt(x); });
+  let h=head("Staff incentives","Incentive for each deal a staff member closes. Add it to that month's salary in one click; it then shows on the payslip.",`<label class="f" style="flex-direction:row;align-items:center;gap:6px">Default incentive ${xin('data-xf="incpct"',R.pct,"number",64,"Default incentive %",'min="0" step="0.5"')} % of deal value</label>`+xb("Add incentive","incadd"));
+  h+=`<div class="tiles"><div class="tile warn"><span>Pending incentives</span><strong>${inr(pend.reduce((a,x)=>a+incAmt(x),0))}</strong></div>${Object.keys(byE).map(e=>`<div class="tile"><span>${esc(empName(e))} – pending</span><strong>${inr(byE[e])}</strong></div>`).join("")}<div class="tile good"><span>Added to salary (all time)</span><strong>${inr(I.filter(x=>x.status!=="Pending").reduce((a,x)=>a+incAmt(x),0))}</strong></div></div>`;
+  if(won.length) h+=`<div class="banner">${won.length} won lead${won.length>1?"s have":" has"} no incentive yet: ${won.slice(0,5).map(l=>esc(l.hotel)).join(", ")}${won.length>5?"…":""} ${xb("Add for won leads","incwon","alt sm")}</div>`;
+  if(!I.length) return h+'<div class="card empty">No incentives yet. Add one when a staff member closes a deal.</div>';
+  h+=`<div class="tablewrap"><table><thead><tr><th>Date</th><th class="l">Staff</th><th class="l">Client / deal</th><th>Deal value ₹</th><th>Incentive ₹</th><th>Salary month</th><th>Status</th><th></th></tr></thead><tbody>${I.map((x,i)=>{ const a=`data-xn="${i}"`, lock=x.status!=="Pending"; return `<tr><td>${xin(a+' data-xk="date"',x.date,"date",null,"Date",lock?"disabled":"")}</td><td>${xsel(a+' data-xk="emp"'+(lock?" disabled":""),empOpt(),x.emp,"Staff",140)}</td><td>${xin(a+' data-xk="deal"',x.deal,"text",200,"Deal",lock?"disabled":"")}</td><td>${xin(a+' data-xk="value"',x.value,"number",100,"Deal value",lock?"disabled":"")}</td><td>${xin(a+' data-xk="amt"',x.amt===""||x.amt==null?"":x.amt,"number",90,"Incentive",(lock?"disabled ":"")+`placeholder="${incAmt(x)}"`)}</td><td>${xin(a+' data-xk="ym"',x.ym||ymNow(),"month",null,"Salary month",lock?"disabled":"")}</td><td><span class="pill ${lock?"paid":"pend"}">${esc(x.status)}</span></td><td style="white-space:nowrap">${lock?xb("Undo","incundo","alt sm",`data-xi="${i}"`):xb("Add to salary","incsal","sm",`data-xi="${i}"`)+" "+xb("Delete","incdel","danger sm",`data-xi="${i}"`)}</td></tr>`; }).join("")}</tbody></table></div><p class="note">Leave Incentive ₹ blank to use the default %. Undo takes the amount back off that month's salary.</p>`;
+  return h; }
+function incPay(x,sign){ const y=+String(x.ym).slice(0,4), m=+String(x.ym).slice(5)-1; if(!S.years[y]){ toast("Salary year not available"); return false; } if(isLocked(y,m)){ toast("That salary month is locked. Unlock it on the Salary sheet first."); return false; }
+  const k=keyOf(x.emp,m), P=S.years[y].pay; P[k]=Object.assign({},P[k]); P[k].inc=Math.round(((+P[k].inc||0)+sign*incAmt(x))*100)/100; if(P[k].inc<0) P[k].inc=0; save(y); return true; }
+
+/* ---------- register views ---------- */
+Object.assign(RENDER,{otatrack:vOta,agreements:vAgreements,revfee:vRevfee,vendors:vVendors,incentives:vIncentives});
+const ins=(after,items)=>{ const k=VIEWS.findIndex(v=>v[0]===after); VIEWS.splice(k<0?VIEWS.length:k+1,0,...items); };
+ins("recurring",[["revfee","Revenue fee sheet","sal"]]);
+ins("accreports",[["g","Client work"],["otatrack","OTA tracker","rec"],["agreements","Agreements","let"],["vendors","Vendors","ppl"]]);
+ins("claims",[["incentives","Incentives","pay"]]);
+ROLE_VIEWS.accounts.push("revfee","otatrack","agreements","vendors"); ROLE_VIEWS.hr.push("incentives");
+{ const h=location.hash.slice(1); if(RENDER[h]&&S.view!==h) S.view=h; }
+const _ov=RENDER.overview; RENDER.overview=function(){ const html=_ov(); if(!S.cfg) return html; const d=agDue(); if(!d.length) return html; const b=`<div class="banner" style="cursor:pointer" data-go="agreements">${d.length} agreement${d.length>1?"s":""} to renew: ${d.slice(0,4).map(a=>esc(clientName(a.client))+" ("+(a.end<todayIso()?"ended ":"ends ")+fmtDate(a.end)+")").join(", ")}. Open Agreements →</div>`; const i=html.indexOf('<div class="tiles">'); return i>=0?html.slice(0,i)+b+html.slice(i):b+html; };
+
+/* ---------- events ---------- */
+document.addEventListener("click",ev=>{ const t=ev.target.closest("[data-xa]"); if(!t||t.disabled) return; const a=t.dataset.xa, D=t.dataset; X();
+  if(a==="otaopen") return otaDlg(D.xc);
+  if(a==="otaclose"){ closeDlg(); return render(); }
+  if(a==="otashare"){ const o=otaText(S.otaC); window.open(waLink(o.ph,o.msg),"_blank"); return; }
+  if(a==="otadel"){ if(confirm_("Remove "+clientName(S.otaC)+" from the OTA tracker? Its OTA statuses will be deleted.")){ delete S.cfg.otaTrack[S.otaC]; S.otaC=null; save("cfg"); closeDlg(); render(); } return; }
+  if(a==="otalist"){ openDlg(`<h2>OTA list</h2><p class="note">One OTA per line. Removing a name hides it; its saved status stays and comes back if you add the name again.</p><textarea class="in" style="min-height:220px;width:100%" id="xotal">${esc(otaNames().join("\n"))}</textarea><div class="pick" style="margin-top:12px;justify-content:flex-end">${xb("Reset to default","otalreset","alt")} ${xb("Save","otalsave")}</div>`); return; }
+  if(a==="otalsave"||a==="otalreset"){ const v=a==="otalreset"?DEF_OTAS.slice():document.getElementById("xotal").value.split("\n").map(s=>s.trim()).filter(Boolean); S.cfg.otaNames=[...new Set(v)]; save("cfg"); closeDlg(); return render(); }
+  if(a==="agadd"){ const t0=todayIso(), d=new Date(t0); d.setFullYear(d.getFullYear()+1); const g={id:uid(),client:(S.cfg.clients[0]||{}).id||"",title:"Service agreement",start:t0,end:addDays(iso(d.getFullYear(),d.getMonth(),d.getDate()),-1),fee:"",notice:30,remind:30,signed:false,link:"",services:"",terms:DEF_ATERMS}; S.cfg.agreements.push(g); save("cfg"); render(); return agDlg(g.id); }
+  if(a==="agopen") return agDlg(D.xid);
+  if(a==="agclose"){ closeDlg(); return render(); }
+  if(a==="agpdf") return agPDF(D.xid||S.agId);
+  if(a==="agdel"){ const k=S.cfg.agreements.findIndex(x=>x.id===S.agId); if(k>=0&&confirm_("Delete this agreement record?")){ S.cfg.agreements.splice(k,1); save("cfg"); closeDlg(); render(); } return; }
+  if(a==="agfill"){ const g=S.cfg.agreements.find(x=>x.id===S.agId); if(!g) return; const used=new Set(); accAll("inv").filter(i=>i.client===g.client).forEach(i=>(i.items||[]).forEach(it=>it.s&&used.add(it.s))); S.cfg.recurring.filter(r=>r.client===g.client&&r.service).forEach(r=>used.add(r.service)); const L=[...used]; if(!L.length){ toast("No services billed to this client yet; type them in"); return; } g.services=L.join("\n"); save("cfg"); return agDlg(g.id); }
+  if(a==="agrenew"){ const g=S.cfg.agreements.find(x=>x.id===D.xid); if(!g||!g.end) return; const s=addDays(g.end,1), d=new Date(s); d.setFullYear(d.getFullYear()+1); const n=Object.assign({},g,{id:uid(),start:s,end:addDays(iso(d.getFullYear(),d.getMonth(),d.getDate()),-1),signed:false,link:"",renewed:false}); g.renewed=true; S.cfg.agreements.push(n); save("cfg"); toast("Renewal created from "+fmtDate(s)); render(); return agDlg(n.id); }
+  if(a==="rfone"){ const inv=rfInvoice(D.xc,S.rfM||ymNow()); if(inv){ save("cfg"); toast("Invoice "+inv.no+" created"); } return render(); }
+  if(a==="rfall"){ const ym=S.rfM||ymNow(); let n=0; Object.keys(S.cfg.revfee).forEach(id=>{ if(S.cfg.clients.some(c=>c.id===id)&&rfInvoice(id,ym)) n++; }); save("cfg"); toast(n?n+" invoice"+(n>1?"s":"")+" created":"Nothing to create"); return render(); }
+  if(a==="rfdel"){ const r=S.cfg.revfee[D.xc]; const billed=r&&Object.values(r.m).some(e=>e.inv); if(confirm_("Remove "+clientName(D.xc)+" from the fee sheet?"+(billed?" Invoices already made stay in Invoices.":""))){ delete S.cfg.revfee[D.xc]; save("cfg"); render(); } return; }
+  if(a==="venadd"){ S.cfg.vendors.unshift({id:uid(),name:"",type:"Photographer",city:"",phone:"",email:"",rate:"",notes:""}); S.venF=""; S.venQ=""; save("cfg"); return render(); }
+  if(a==="vendel"){ const v=S.cfg.vendors[+D.xi]; if(v&&confirm_("Delete "+(v.name||"this vendor")+"?")){ S.cfg.vendors.splice(+D.xi,1); save("cfg"); render(); } return; }
+  if(a==="venuse"){ const v=S.cfg.vendors[+D.xi]; if(!v) return; Object.assign(S.cfg.company,{photoName:v.name,photoPhone:v.phone}); save("cfg"); toast(v.name+" will show as the photographer reference on confirmations and invoices"); return; }
+  if(a==="incadd"){ S.cfg.incentives.unshift({id:uid(),date:todayIso(),emp:"",deal:"",value:"",amt:"",ym:ymNow(),status:"Pending",lead:""}); save("cfg"); return render(); }
+  if(a==="incwon"){ S.cfg.leads.filter(l=>l.status==="Won"&&!S.cfg.incentives.some(x=>x.lead===l.hotel)).forEach(l=>S.cfg.incentives.unshift({id:uid(),date:todayIso(),emp:"",deal:l.hotel,value:l.value||"",amt:"",ym:ymNow(),status:"Pending",lead:l.hotel})); save("cfg"); toast("Added. Choose the staff member on each row."); return render(); }
+  if(a==="incdel"){ if(confirm_("Delete this incentive?")){ S.cfg.incentives.splice(+D.xi,1); save("cfg"); render(); } return; }
+  if(a==="incsal"){ const x=S.cfg.incentives[+D.xi]; if(!x) return; if(!x.emp){ toast("Choose the staff member first"); return; } if(!(incAmt(x)>0)){ toast("Enter the deal value or the incentive amount"); return; } x.ym=x.ym||ymNow(); if(!incPay(x,1)) return; x.amt=incAmt(x); x.status="In salary "+MS[+x.ym.slice(5)-1]+" "+x.ym.slice(0,4); save("cfg"); toast(inr(x.amt)+" added to "+empName(x.emp)+"'s salary for "+ymLabel(x.ym)); return render(); }
+  if(a==="incundo"){ const x=S.cfg.incentives[+D.xi]; if(!x) return; if(!incPay(x,-1)) return; x.status="Pending"; save("cfg"); toast("Taken off the salary"); return render(); }
+});
+const onField=ev=>{ const t=ev.target, D=t.dataset; if(!S.cfg) return; X(); const live=ev.type==="input";
+  if(D.xf){ if(live&&D.xf!=="venq") return;
+    if(D.xf==="otaadd"&&t.value){ otaRec(t.value); save("cfg"); render(); return otaDlg(t.value); }
+    if(D.xf==="rfadd"&&t.value){ rfRec(t.value); save("cfg"); return render(); }
+    if(D.xf==="rfm"&&/^\d{4}-\d{2}$/.test(t.value)){ S.rfM=t.value; return render(); }
+    if(D.xf==="venf"){ S.venF=t.value; return render(); }
+    if(D.xf==="venq"){ S.venQ=t.value; clearTimeout(S._vq); S._vq=setTimeout(()=>{ render(); const e=document.querySelector('[data-xf="venq"]'); if(e){ e.focus(); e.setSelectionRange(e.value.length,e.value.length); } },350); return; }
+    if(D.xf==="incpct"){ S.cfg.incRule.pct=+t.value||0; save("cfg"); return render(); }
+    return; }
+  if(D.xo!=null&&S.otaC){ otaRec(S.otaC)[D.xo]=t.value; save("cfg"); return; }
+  if(D.xot&&S.otaC){ const o=otaRec(S.otaC).o[D.xot]; o[D.xk]=t.value; if(D.xk==="st"&&t.value==="Live"&&!o.d) o.d=todayIso(); save("cfg"); if(!live&&(D.xk==="st"||D.xk==="url")) otaDlg(S.otaC); return; }
+  if(D.xg&&S.agId){ const g=S.cfg.agreements.find(x=>x.id===S.agId); if(!g) return; let v=t.value; if(D.xg==="signed") v=!!v; if(D.xg==="notice"||D.xg==="remind") v=v===""?"":+v; g[D.xg]=v; save("cfg"); if(!live&&D.xg==="client") agDlg(g.id); return; }
+  if(D.xr&&D.xc){ if(live) return; const r=rfRec(D.xc); if(D.xr==="nr"){ const ym=S.rfM||ymNow(); r.m[ym]=Object.assign({},r.m[ym],{nr:t.value===""?"":+t.value}); } else r[D.xr]=+t.value||0; save("cfg"); return render(); }
+  if(D.xv!=null){ const v=S.cfg.vendors[+D.xv]; if(!v) return; v[D.xk]=t.value; save("cfg"); if(!live&&D.xk==="type") render(); return; }
+  if(D.xn!=null){ if(live) return; const x=S.cfg.incentives[+D.xn]; if(!x||x.status!=="Pending") return; x[D.xk]=(D.xk==="value"||D.xk==="amt")?(t.value===""?"":+t.value):t.value; save("cfg"); return render(); }
+};
+document.addEventListener("change",onField); document.addEventListener("input",ev=>{ const D=ev.target.dataset; if(D.xo!=null||D.xg||D.xv!=null||(D.xot&&ev.target.tagName!=="SELECT")||D.xf==="venq") onField(ev); });
+window.__svExt={otaRec,agPDF,rfInvoice,incPay,DEF_ATERMS};
+})();
+
+</script>
 </body>
 </html>
