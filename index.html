@@ -1990,7 +1990,7 @@ const online=()=>typeof TOK!=="undefined"&&TOK&&S.user;
 S.mailSt=S.mailSt||null;
 async function mailStatus(force){ if(!online()) return null; if(S.mailSt&&!force) return S.mailSt; try{ const r=await sb("GET","/mail/status"); S.mailSt=r.ok&&r.json?r.json:{ready:false,from:"",err:r.status}; }catch(e){ S.mailSt={ready:false,from:"",err:"net"}; } return S.mailSt; }
 const payTxt=()=>{ const B=S.cfg.billing, L=[]; if(B.upi) L.push("UPI: "+B.upi); if(B.acct) L.push("Bank: "+[B.acctName,B.bankName,"A/c "+B.acct,B.ifsc&&"IFSC "+B.ifsc].filter(Boolean).join(", ")); return L.length?"Payment details:\n"+L.join("\n"):""; };
-const sign=()=>{ const C=S.cfg.company; return "Regards,\n"+[C.signatory,C.legalName||C.name,[C.phone,C.accountsEmail].filter(Boolean).join(" | ")].filter(Boolean).join("\n"); };
+const sign=()=>{ const C=S.cfg.company; return "Regards,\n"+["Team StayVize",C.legalName||C.name,[C.phone,C.accountsEmail].filter(Boolean).join(" | ")].filter(Boolean).join("\n"); };
 const ACC=()=>S.cfg.company.accountsEmail||"accounts@stayvize.com", SALES=()=>S.cfg.company.salesEmail||"sales@stayvize.com", OTAM=()=>S.cfg.company.otaEmail||"ota@stayvize.com", HRM=()=>S.cfg.company.hrEmail||"hr@stayvize.com";
 const rsx=n=>"Rs "+Math.round(+n||0).toLocaleString("en-IN");
 
