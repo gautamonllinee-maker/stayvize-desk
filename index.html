@@ -1991,7 +1991,7 @@ S.mailSt=S.mailSt||null;
 async function mailStatus(force){ if(!online()) return null; if(S.mailSt&&!force) return S.mailSt; try{ const r=await sb("GET","/mail/status"); S.mailSt=r.ok&&r.json?r.json:{ready:false,from:"",err:r.status}; }catch(e){ S.mailSt={ready:false,from:"",err:"net"}; } return S.mailSt; }
 const payTxt=()=>{ const B=S.cfg.billing, L=[]; if(B.upi) L.push("UPI: "+B.upi); if(B.acct) L.push("Bank: "+[B.acctName,B.bankName,"A/c "+B.acct,B.ifsc&&"IFSC "+B.ifsc].filter(Boolean).join(", ")); return L.length?"Payment details:\n"+L.join("\n"):""; };
 const sign=()=>{ const C=S.cfg.company; return "Regards,\n"+[C.signatory,C.legalName||C.name,[C.phone,C.accountsEmail].filter(Boolean).join(" | ")].filter(Boolean).join("\n"); };
-const ACC=()=>S.cfg.company.accountsEmail||"accounts@stayvize.com", SALES=()=>S.cfg.company.salesEmail||"sales@stayvize.com";
+const ACC=()=>S.cfg.company.accountsEmail||"accounts@stayvize.com", SALES=()=>S.cfg.company.salesEmail||"sales@stayvize.com", OTAM=()=>S.cfg.company.otaEmail||"ota@stayvize.com", HRM=()=>S.cfg.company.hrEmail||"hr@stayvize.com";
 const rsx=n=>"Rs "+Math.round(+n||0).toLocaleString("en-IN");
 
 /* capture a PDF instead of downloading it */
@@ -2032,7 +2032,7 @@ function rcpMail(id){ const p=accAll("pay").find(x=>x.id===id); if(!p) return nu
     text:`Hello ${c.person||c.name||""},\n\nThank you! We have received ${rsx(p.amt)} on ${fmtDate(p.date)} by ${p.mode}${p.ref?" (ref "+p.ref+")":""}${inv?" against invoice "+inv.no:""}. The receipt is attached.\n\n${sign()}`,
     attach:()=>receiptPDF(p),attName:"Receipt_"+(p.no||"payment")+".pdf"}; }
 function slipMail(){ const d=slipData(); if(!d) return null; const C=S.cfg.company, mon=MONTHS[S.m]+" "+S.y;
-  return {title:"Email payslip – "+d.e.name,kind:"payslip",reply:S.cfg.company.infoEmail||"",ref:d.e.id+"@"+S.y+"-"+(S.m+1),to:d.e.email||"",subject:`Payslip for ${mon} – ${C.name||"StayVize"}`,
+  return {title:"Email payslip – "+d.e.name,kind:"payslip",reply:HRM(),ref:d.e.id+"@"+S.y+"-"+(S.m+1),to:d.e.email||"",subject:`Payslip for ${mon} – ${C.name||"StayVize"}`,
     text:`Hello ${d.e.name},\n\nPlease find attached your payslip for ${mon}.\n\nNet pay: ${rsx(d.s.net)}\n\nFor any question about your salary, reply to this email.\n\n${sign()}`,
     attach:()=>payslipPDF([slipData()],`Payslip_${d.e.name.replace(/\s+/g,"_")}_${MS[S.m]}_${S.y}.pdf`),attName:`Payslip_${d.e.name.replace(/\s+/g,"_")}_${MS[S.m]}_${S.y}.pdf`}; }
 function confMail(){ const D=S.cf; if(!D) return null; const c=cl(D.client), C=S.cfg.company; const keep=JSON.parse(JSON.stringify(D));
@@ -2045,7 +2045,7 @@ function agMail(id){ const g=(S.cfg.agreements||[]).find(x=>x.id===id); if(!g) r
     attach:()=>window.__svExt.agPDF(id),attName:"Agreement_"+String(c.name||"client").replace(/[^\w]+/g,"_")+".pdf"}; }
 function otaMail(cid){ const c=cl(cid), r=S.cfg.otaTrack&&S.cfg.otaTrack[cid]; if(!r) return null; const names=(S.cfg.otaNames&&S.cfg.otaNames.length)?S.cfg.otaNames:Object.keys(r.o);
   const L=names.filter(n=>r.o[n]&&r.o[n].st!=="Not needed").map(n=>{ const o=r.o[n]; return `• ${n}: ${o.st}${o.lid?" (ID "+o.lid+")":""}${o.url?"\n  "+o.url:""}`; }); const live=names.filter(n=>r.o[n]&&r.o[n].st==="Live").length;
-  return {title:"Email OTA status",kind:"ota",reply:SALES(),ref:cid+"@"+todayIso(),to:c.email||"",subject:`OTA listing update – ${c.name||""}`,
+  return {title:"Email OTA status",kind:"ota",reply:OTAM(),ref:cid+"@"+todayIso(),to:c.email||"",subject:`OTA listing update – ${c.name||""}`,
     text:`Hello ${c.person||c.name||""},\n\nHere is the OTA listing status for ${c.name||"your hotel"} as of ${fmtDate(todayIso())}: ${live} of ${L.length} live.\n\n${L.join("\n")}\n\n${sign()}`}; }
 const DOC={inv:invMail,quo:quoMail,rcp:rcpMail,slip:slipMail,conf:confMail,ag:agMail,ota:otaMail};
 window.__svMail={open:(k,id)=>{ const o=DOC[k]&&DOC[k](id); if(!o){ toast("Nothing to email"); return; } mailStatus(); mailDlg(o); }};
@@ -2070,6 +2070,7 @@ function mailCard(){ const M=MC(), st=S.mailSt, A=M.auto, adm=!S.user||S.user.ro
   const stat=!online()?"Sign in to see the email status.":!st?"Checking…":st.ready?`✅ Connected. Emails go from <b>${esc(st.from)}</b>.`:"⚠️ Not set up on the server yet. Add the mailbox details in StayVize_Desk/private/mail_config.php on Hostinger.";
   if(online()&&!st) setTimeout(()=>mailStatus().then(()=>{ if(S.view==="settings") render(); }),0);
   return `<div class="card" id="mailcard"><h2>Email</h2><p class="note">${stat}</p>
+  <details style="margin:6px 0 10px"><summary><b>Which address is used for what</b></summary><table class="tbl" style="margin-top:6px"><tbody>${[["Invoice, receipt",ACC()],["Payment reminders","billing@stayvize.com"],["Quotation, confirmation, agreement",SALES()],["OTA status update",OTAM()],["Payslip",HRM()]].map(r=>`<tr><td>${r[0]}</td><td><b>${esc(r[1])}</b></td></tr>`).join("")}</tbody></table><p class="note">Client replies go to that address. All of them land in the info@ inbox. Gmail shows them as the sender only after each is added in Gmail → Settings → Accounts → "Send mail as".</p></details>
   <div class="form">${Y("invoice","Email each new invoice to the client","PDF attached, as soon as it is created (also from Recurring and the fee sheet)")}${Y("receipt","Email a receipt when a payment is recorded")}${Y("due","Reminder before the due date")}${N("dueDays","…days before the due date")}${Y("overdue","Reminder when an invoice is overdue")}${N("overdueEvery","…then repeat every (days)")}${N("overdueMax","…at most this many times")}${Y("summary","Daily summary email to me","Overdue, due this week, renewals, tasks and lead follow-ups")}${T("summaryTo","Send the daily summary to")}${T("cc","Always CC (optional)")}</div>
   <p class="note" style="margin-top:8px">Reminders and the daily summary are sent by the server every morning (Hostinger cron job), even when nobody has the Desk open. The client's email is taken from Clients.</p>
   <details style="margin-top:10px"><summary><b>Reminder wording</b></summary><p class="note">You can use {client} {hotel} {no} {amount} {due} {days} {pay} {signatory} {company}.</p>
