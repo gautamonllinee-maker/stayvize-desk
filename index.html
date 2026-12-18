@@ -926,7 +926,7 @@ function vSettings(){
 
 /* ---------- PDF ---------- */
 const pdfOK=()=>!!(window.jspdf&&window.jspdf.jsPDF);
-const newDoc=o=>new window.jspdf.jsPDF({orientation:o||"p",unit:"mm",format:"a4"});
+const newDoc=o=>{ const d=new window.jspdf.jsPDF({orientation:o||"p",unit:"mm",format:"a4"}); try{ return window.__svSign?window.__svSign(d):d; }catch(e){ return d; } };
 function pdfHead(doc,title,sub){ const W=doc.internal.pageSize.getWidth(); doc.setFillColor(18,38,63); doc.rect(0,0,W,26,"F"); try{ doc.addImage(LOGO,"PNG",10,6,40,40*97/420); }catch(e){}
   doc.setTextColor(255,255,255); doc.setFont("helvetica","normal"); doc.setFontSize(7.5); doc.text(S.cfg.company.tagline||"",10,22); doc.setFont("helvetica","bold"); let tf=14; doc.setFontSize(tf); while(tf>10&&doc.getTextWidth(title)>W-70){ tf-=.5; doc.setFontSize(tf); } doc.text(title,W-10,13,{align:"right"}); doc.setFont("helvetica","normal"); let sf=9, st=String(sub||""); doc.setFontSize(sf); while(sf>7&&doc.getTextWidth(st)>W-70){ sf-=.5; doc.setFontSize(sf); } while(st.length>4&&doc.getTextWidth(st)>W-70) st=st.slice(0,-2); if(st!==String(sub||"")) st=st.replace(/\s*\S?$/,"")+"…"; doc.text(st,W-10,20,{align:"right"});
   doc.setFillColor(17,154,147); doc.rect(0,26,W,1.8,"F"); doc.setTextColor(18,38,63); return 36; }
@@ -2413,6 +2413,68 @@ document.addEventListener("click",ev=>{ const o=ev.target.closest("[data-open-in
   if(a==="stmt") return statementPDF(S.cvId);
 });
 let tmr; document.addEventListener("input",ev=>{ if(!ev.target.matches("[data-xcvn]")) return; const c=S.cfg.clients.find(x=>x.id===S.cvId); if(!c) return; c.dealNotes=ev.target.value; clearTimeout(tmr); tmr=setTimeout(()=>save("cfg"),600); });
+})();
+
+/* ===== StayVize Desk: your signature on every document that needs it ===== */
+(function(){
+const C=()=>S.cfg&&S.cfg.company||{};
+const signOK=()=>{ const c=C(); return !!(c.signOn&&c.signImg&&c.signW&&c.signH); };
+
+/* place the signature wherever a PDF writes its signatory line */
+window.__svSign=function(doc){ const orig=doc.text;
+  doc.text=function(txt,x,y,opt){
+    try{ if(signOK()&&typeof txt==="string"&&typeof x==="number"&&typeof y==="number"){ const c=C(), ar=c.signW/c.signH;
+      if(/^Authorised (signatory|by)/i.test(txt)){ const right=opt&&opt.align==="right"; const h=right?10:12, w=Math.min(h*ar,right?60:72), hh=w/ar;
+        doc.addImage(c.signImg,"PNG",right?x-w:x,y-(right?3.2:5.4)-hh,w,hh); }
+      else if(txt==="Yours sincerely,"){ const h=12, w=Math.min(h*ar,72), hh=w/ar; doc.addImage(c.signImg,"PNG",x,y+3,w,hh); } } }catch(e){ console.error(e); }
+    return orig.apply(doc,arguments); };
+  return doc; };
+
+/* turn a photo / drawing / typed name into a clean transparent PNG */
+function cleanSign(src,cb){ const im=new Image(); im.onload=()=>{ const cv=document.createElement("canvas"), k=Math.min(1,900/im.width,400/im.height); cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k); const g=cv.getContext("2d"); g.drawImage(im,0,0,cv.width,cv.height);
+    const d=g.getImageData(0,0,cv.width,cv.height), p=d.data; let x0=cv.width,y0=cv.height,x1=0,y1=0;
+    for(let i=0;i<p.length;i+=4){ const l=(p[i]*.3+p[i+1]*.59+p[i+2]*.11); const a=p[i+3]/255; const ink=Math.max(0,Math.min(1,(205-l)/120))*a; // light paper -> transparent
+      if(ink<.08){ p[i+3]=0; continue; } p[i]=Math.round(p[i]*.35+10); p[i+1]=Math.round(p[i+1]*.35+20); p[i+2]=Math.round(p[i+2]*.35+70); p[i+3]=Math.round(255*Math.min(1,ink*1.4));
+      const q=i/4, xx=q%cv.width, yy=(q-xx)/cv.width; if(xx<x0)x0=xx; if(xx>x1)x1=xx; if(yy<y0)y0=yy; if(yy>y1)y1=yy; }
+    if(x1<=x0||y1<=y0){ cb(null); return; } g.putImageData(d,0,0); const pad=6; x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(cv.width-1,x1+pad); y1=Math.min(cv.height-1,y1+pad);
+    const o=document.createElement("canvas"); o.width=x1-x0+1; o.height=y1-y0+1; o.getContext("2d").drawImage(cv,x0,y0,o.width,o.height,0,0,o.width,o.height);
+    cb({img:o.toDataURL("image/png"),w:o.width,h:o.height}); }; im.onerror=()=>cb(null); im.src=src; }
+function typedSign(name){ const cv=document.createElement("canvas"); cv.width=900; cv.height=260; const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,900,260); g.fillStyle="#13306b";
+  g.font="italic 92px 'Segoe Script','Brush Script MT','Lucida Handwriting','Snell Roundhand','Apple Chancery',cursive"; g.textBaseline="middle"; g.fillText(name,30,135); return cv.toDataURL("image/png"); }
+function store(r){ if(!r){ toast("Could not find a signature in that picture. Sign on plain white paper with a dark pen and try again."); return; } const c=C(); c.signImg=r.img; c.signW=r.w; c.signH=r.h; c.signOn=true; save("cfg"); toast("Signature saved. It now goes on your documents."); render(); }
+
+/* signing pad */
+function padDlg(){ openDlg(`<h2>Draw your signature</h2><p class="note">Sign inside the box with your mouse, or with your finger on a phone.</p><canvas id="sg-pad" width="900" height="300" style="width:100%;max-width:640px;height:auto;aspect-ratio:3/1;border:1px dashed var(--line);border-radius:12px;background:#fff;touch-action:none;cursor:crosshair"></canvas>
+  <div class="pick" style="margin-top:12px;justify-content:space-between"><button class="btn alt" data-sg="padclear" type="button">Clear</button><span><button class="btn alt" data-sg="close" type="button">Cancel</button> <button class="btn" data-sg="padsave" type="button">Use this signature</button></span></div>`,"700px");
+  const cv=document.getElementById("sg-pad"), g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,cv.width,cv.height); g.lineCap="round"; g.lineJoin="round"; g.strokeStyle="#13306b"; let on=false, last=null, drew=false;
+  const pt=e=>{ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]; };
+  cv.onpointerdown=e=>{ on=true; last=pt(e); cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove=e=>{ if(!on) return; const p=pt(e), d=Math.hypot(p[0]-last[0],p[1]-last[1]); g.lineWidth=Math.max(3,7-d/6); g.beginPath(); g.moveTo(last[0],last[1]); g.lineTo(p[0],p[1]); g.stroke(); last=p; drew=true; };
+  cv.onpointerup=cv.onpointercancel=()=>{ on=false; };
+  S._sgPad={cv,g,drew:()=>drew,reset:()=>{ drew=false; }}; }
+
+/* Settings card */
+function signCard(){ const c=C(), adm=!S.user||S.user.role==="admin";
+  return `<div class="card" id="signcard"><h2>Your signature on documents</h2><p class="note">Goes where your signature belongs: invoices, quotations, receipts, credit notes, service confirmations, agreements (your side only), payslips and HR letters. It is an image of your signature, not a government Digital Signature Certificate (DSC).</p>
+  <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:10px"><div style="width:260px;height:96px;border:1px dashed var(--line);border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center">${c.signImg?`<img src="${c.signImg}" alt="Your signature" style="max-width:236px;max-height:80px">`:'<span class="note">No signature yet</span>'}</div>
+  <div>${c.signImg?`<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-bottom:10px"><input type="checkbox" data-sg="toggle" ${c.signOn?"checked":""} ${adm?"":"disabled"}> Put my signature on documents</label>`:""}
+  ${adm?`<div class="pick" style="margin:0"><button class="btn" data-sg="pad" type="button">Draw signature</button><label class="btn alt" style="cursor:pointer">Upload photo of signature<input type="file" accept="image/*" data-sg="file" hidden></label><button class="btn alt" data-sg="typed" type="button">Use my name in sign style</button>${c.signImg?'<button class="btn danger" data-sg="remove" type="button">Remove</button>':""}</div>
+  <p class="note" style="margin-top:8px">For a photo: sign on plain white paper with a dark pen, take the photo straight from above in good light. The paper background is removed automatically.</p>`:'<p class="note">Only the admin can change the signature.</p>'}</div></div></div>`; }
+const _vl=RENDER.letters; if(_vl) RENDER.letters=function(){ const h=_vl(); return signOK()?h.replace('<p style="margin:0">Yours sincerely,</p>',m=>m+`<img src="${C().signImg}" alt="Signature" style="display:block;max-height:52px;max-width:220px;margin:10px 0 -26px">`):h; };
+const _vs=RENDER.settings; RENDER.settings=function(){ return _vs()+signCard(); };
+
+document.addEventListener("click",ev=>{ const t=ev.target.closest("[data-sg]"); if(!t||t.tagName==="INPUT") return; const a=t.dataset.sg;
+  if(a==="pad") return padDlg();
+  if(a==="close"){ closeDlg(); return; }
+  if(a==="padclear"){ const P=S._sgPad; if(P){ P.g.fillStyle="#fff"; P.g.fillRect(0,0,P.cv.width,P.cv.height); P.reset(); } return; }
+  if(a==="padsave"){ const P=S._sgPad; if(!P||!P.drew()){ toast("Sign in the box first"); return; } cleanSign(P.cv.toDataURL("image/png"),r=>{ closeDlg(); store(r); }); return; }
+  if(a==="typed"){ const nm=(C().signatory||"Gautam Kumar").split(/[,–-]/)[0].trim()||"Gautam Kumar"; cleanSign(typedSign(nm),store); return; }
+  if(a==="remove"){ if(!confirm_("Remove your signature from documents?")) return; const c=C(); delete c.signImg; delete c.signW; delete c.signH; c.signOn=false; save("cfg"); render(); return; }
+});
+document.addEventListener("change",ev=>{ const t=ev.target; if(!t.dataset||!t.dataset.sg) return;
+  if(t.dataset.sg==="toggle"){ C().signOn=t.checked; save("cfg"); toast(t.checked?"Signature on":"Signature off"); return; }
+  if(t.dataset.sg==="file"){ const f=t.files&&t.files[0]; if(!f) return; if(f.size>8*1024*1024){ toast("Picture is too large (max 8 MB)"); return; } const rd=new FileReader(); rd.onload=()=>cleanSign(rd.result,store); rd.readAsDataURL(f); }
+});
 })();
 
 </script>
