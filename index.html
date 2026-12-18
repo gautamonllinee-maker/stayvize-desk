@@ -1214,7 +1214,7 @@ document.addEventListener("click",ev=>{ const t=ev.target.closest("[data-ac]"); 
   if(a==="saveinv") return saveInvoice(); if(a==="savepay") return savePayment(); if(a==="saveexp") return saveExpense();
   if(a==="editinv"){ const id=curId; closeDlg(); return editInvoice(id); }
   if(a==="pdfinv"){ const i=invList().find(x=>x.id===curId); if(i) invoicePDF(i); return; }
-  if(a==="remind"){ const i=invList().find(x=>x.id===curId); if(!i) return; const C=S.cfg.company; showText("Reminder text",`Hello${(S.cfg.clients.find(c=>c.id===i.client)||{}).person?" "+(S.cfg.clients.find(c=>c.id===i.client)||{}).person:""},\n\nThis is a gentle reminder for invoice ${i.no} dated ${fmtDate(i.date)} for ${rs(i.c.total)}. The balance due is ${rs(i.bal)}${i.due?" (due "+fmtDate(i.due)+")":""}.\n\nPlease share the payment details once done. For any query write to ${C.accountsEmail||C.infoEmail||""}.\n\nRegards,\n${C.signatory}\n${C.name}`,"Copy this message and send it by WhatsApp or email."); return; }
+  if(a==="remind"){ const i=invList().find(x=>x.id===curId); if(!i) return; const C=S.cfg.company; showText("Reminder text",`Hello${(S.cfg.clients.find(c=>c.id===i.client)||{}).person?" "+(S.cfg.clients.find(c=>c.id===i.client)||{}).person:""},\n\nThis is a gentle reminder for invoice ${i.no} dated ${fmtDate(i.date)} for ${rs(i.c.total)}. The balance due is ${rs(i.bal)}${i.due?" (due "+fmtDate(i.due)+")":""}.\n\nPlease share the payment details once done. For any query write to ${C.accountsEmail||C.infoEmail||""}.\n\nRegards,\nAccounts Team\n${C.name}`,"Copy this message and send it by WhatsApp or email."); return; }
   if(a==="cancelinv"||a==="restoreinv"){ const i=accAll("inv").find(x=>x.id===curId); if(i&&(a==="restoreinv"||confirm_("Cancel this invoice? Its balance will no longer count as receivable."))){ const o=S.acc[i._y].inv.find(x=>x.id===curId); o.status=a==="cancelinv"?"cancelled":""; save("a"+i._y); closeDlg(); render(); } return; }
   if(a==="delinv"){ const i=accAll("inv").find(x=>x.id===curId); if(i&&confirm_("Delete this invoice permanently?")){ S.acc[i._y].inv=S.acc[i._y].inv.filter(x=>x.id!==curId); save("a"+i._y); closeDlg(); render(); } return; }
   if(a==="receipt"){ const p=accAll("pay").find(x=>x.id===D.id); if(p) receiptPDF(p); return; }
@@ -1291,7 +1291,7 @@ function gstData(y){ const M=[...Array(12)].map(()=>({taxable:0,gst:0,total:0,cn
 function plData(y){ const D=ovData(y), cats={}; accAll("exp").filter(p=>p.date.slice(0,4)==String(y)).forEach(p=>{ cats[p.cat]=(cats[p.cat]||0)+(+p.amt||0); }); const tds=accAll("pay").filter(p=>p.date.slice(0,4)==String(y)).reduce((a,p)=>a+(+p.tds||0),0); return {D,cats,tds}; }
 function ageData(){ const t=todayIso(), rows={}; invList().filter(i=>i.bal>0).forEach(i=>{ const late=i.due&&i.due<t?Math.floor((new Date(t)-new Date(i.due))/864e5):0; const o=rows[i.client]=rows[i.client]||{cur:0,a:0,b:0,c:0,tot:0}; o[late<=0?"cur":late<=30?"a":late<=60?"b":"c"]+=i.bal; o.tot+=i.bal; }); return Object.entries(rows).map(([c,o])=>Object.assign({name:clientName(c)},o)).sort((x,y)=>y.tot-x.tot); }
 function reminderText(){ const C=S.cfg.company, od=invList().filter(i=>i.st==="Overdue").sort((a,b)=>a.due<b.due?-1:1), g={}; od.forEach(i=>{ (g[i.client]=g[i.client]||[]).push(i); });
-  return Object.entries(g).map(([c,L])=>{ const cl=S.cfg.clients.find(x=>x.id===c)||{}; return `To: ${cl.name||"(client)"}${cl.phone?" · "+cl.phone:""}${cl.email?" · "+cl.email:""}\n\nHello ${cl.person||cl.name||""},\n\nThis is a gentle reminder that the following invoice${L.length>1?"s are":" is"} pending:\n${L.map(i=>`- ${i.no} dated ${fmtDate(i.date)}, due ${fmtDate(i.due)}: ${rs(i.bal)}`).join("\n")}\nTotal pending: ${rs(L.reduce((a,i)=>a+i.bal,0))}\n\nPlease share the payment details once done. For any query write to ${C.accountsEmail||C.infoEmail||""}.\n\nRegards,\n${C.signatory}\n${C.name}`; }).join("\n\n----------------------------------------\n\n"); }
+  return Object.entries(g).map(([c,L])=>{ const cl=S.cfg.clients.find(x=>x.id===c)||{}; return `To: ${cl.name||"(client)"}${cl.phone?" · "+cl.phone:""}${cl.email?" · "+cl.email:""}\n\nHello ${cl.person||cl.name||""},\n\nThis is a gentle reminder that the following invoice${L.length>1?"s are":" is"} pending:\n${L.map(i=>`- ${i.no} dated ${fmtDate(i.date)}, due ${fmtDate(i.due)}: ${rs(i.bal)}`).join("\n")}\nTotal pending: ${rs(L.reduce((a,i)=>a+i.bal,0))}\n\nPlease share the payment details once done. For any query write to ${C.accountsEmail||C.infoEmail||""}.\n\nRegards,\nAccounts Team\n${C.name}`; }).join("\n\n----------------------------------------\n\n"); }
 function vAccReports(){ const G=gstData(S.y), P=plData(S.y), A=ageData(), sg=k=>G.reduce((a,o)=>a+o[k],0), exp=Object.entries(P.cats).sort((a,b)=>b[1]-a[1]), od=invList().filter(i=>i.st==="Overdue").length;
   const result=P.D.collected-P.D.expense-P.D.payroll;
   return head("Accounts reports",`GST, profit and loss, receivables and reminders for ${S.y}.`,yearSel()+hc(`Overdue reminders (${od})`,"remindall","alt"))+
@@ -1647,7 +1647,7 @@ function confPDF(){ if(!pdfOK()){ toast("PDF engine is not available"); return; 
   const H=297; for(let p=1;p<=doc.getNumberOfPages();p++){ doc.setPage(p); doc.setFillColor(18,38,63); doc.rect(0,H-9,210,9,"F"); doc.setFont("helvetica","normal"); doc.setFontSize(7); doc.setTextColor(255,255,255); doc.text([(C.name||"").toUpperCase(),C.tagline,C.phone,C.accountsEmail,C.infoEmail,C.website].filter(Boolean).join("  |  "),105,H-3.6,{align:"center"}); } pdfSave(doc,"Confirmation_"+cl.name.replace(/[^\w]+/g,"_")+".pdf"); }
 /* ---------- send invoice ---------- */
 function sendInvoice(id){ const i=invList().find(x=>x.id===id); if(!i) return; const C=S.cfg.company, B=S.cfg.billing, cl=S.cfg.clients.find(x=>x.id===i.client)||{}; const due=i.bal>0?i.bal:i.c.net;
-  const msg=`Hello ${cl.person||cl.name||""},\n\nPlease find invoice ${i.no} dated ${fmtDate(i.date)} from ${C.legalName||C.name}.\nAmount payable: ${rs(due)}${i.due?" (due "+fmtDate(i.due)+")":""}.\n${B.upi?"Pay by UPI: "+B.upi+"\n":""}Bank details are on the invoice. Please share the UTR or payment screenshot after paying.\n\nFor any query write to ${C.accountsEmail||C.infoEmail||""}.\n\nRegards,\n${C.signatory}\n${C.name}`;
+  const msg=`Hello ${cl.person||cl.name||""},\n\nPlease find invoice ${i.no} dated ${fmtDate(i.date)} from ${C.legalName||C.name}.\nAmount payable: ${rs(due)}${i.due?" (due "+fmtDate(i.due)+")":""}.\n${B.upi?"Pay by UPI: "+B.upi+"\n":""}Bank details are on the invoice. Please share the UTR or payment screenshot after paying.\n\nFor any query write to ${C.accountsEmail||C.infoEmail||""}.\n\nRegards,\nAccounts Team\n${C.name}`;
   let ph=String(cl.phone||"").replace(/\D/g,""); if(ph.length===10) ph="91"+ph; const wa="https://wa.me/"+ph+"?text="+encodeURIComponent(msg), ml="mailto:"+encodeURIComponent(cl.email||"")+"?subject="+encodeURIComponent("Invoice "+i.no+" - "+C.name)+"&body="+encodeURIComponent(msg);
   openDlg(`<h2>Send ${esc(i.no)} to ${esc(cl.name||"client")}</h2><p class="note">1. Download the PDF. 2. Open WhatsApp or email, and attach the PDF to the message.</p><div class="pick">${acts("Download PDF","pdfinv","")}<a class="btn alt" href="${wa}" target="_blank" rel="noopener">Open WhatsApp</a><a class="btn alt" href="${ml}" target="_blank" rel="noopener">Open email</a></div><label class="f" style="margin-top:12px">Message (you can copy it)<textarea class="in" style="min-height:190px" readonly>${esc(msg)}</textarea></label>${!cl.phone&&!cl.email?'<p class="note">This client has no phone or email saved. Add them under Clients.</p>':""}<div class="pick" style="margin-top:12px;justify-content:flex-end">${hc("Back","viewinv2","alt","data-id=\""+esc(id)+"\"")}${hc("Close","closedlg2","alt")}</div>`,"640px"); document.getElementById("dlg").dataset.id=id; }
 /* ---------- leave requests ---------- */
@@ -1841,7 +1841,7 @@ function otaDlg(cid){ S.otaC=cid; const r=otaRec(cid), p=otaProg(r), V=X().vendo
 function otaText(cid){ const r=otaRec(cid), p=otaProg(r), cl=S.cfg.clients.find(c=>c.id===cid)||{};
   const L=[`Hello ${cl.person||cl.name||""},`,"",`OTA listing update for ${cl.name||""} (${fmtDate(todayIso())}):`,`${p.live} of ${p.tot} OTAs live.`,""];
   otaNames().forEach(n=>{ const o=r.o[n]; if(o.st==="Not needed") return; L.push(`${o.st==="Live"?"✅":o.st==="Not started"?"⏳":"🔄"} ${n}: ${o.st}${o.lid?" (ID "+o.lid+")":""}`); });
-  L.push("","Regards,",S.cfg.company.signatory||"",S.cfg.company.name||""); return {msg:L.join("\n"),ph:cl.phone}; }
+  L.push("","Regards,","OTA Team",S.cfg.company.name||"StayVize"); return {msg:L.join("\n"),ph:cl.phone}; }
 
 /* ---------- Agreements ---------- */
 function agStatus(a){ const t=todayIso(), soon=addDays(t,+a.remind||30); if(a.renewed) return ["Renewed","none"]; if(!a.end) return [a.signed?"Active":"Not signed",a.signed?"paid":"pend"]; if(a.end<t) return ["Expired","bad"]; if(a.end<=soon) return ["Renew soon","pend"]; return [a.signed?"Active":"Not signed",a.signed?"paid":"pend"]; }
@@ -1990,7 +1990,8 @@ const online=()=>typeof TOK!=="undefined"&&TOK&&S.user;
 S.mailSt=S.mailSt||null;
 async function mailStatus(force){ if(!online()) return null; if(S.mailSt&&!force) return S.mailSt; try{ const r=await sb("GET","/mail/status"); S.mailSt=r.ok&&r.json?r.json:{ready:false,from:"",err:r.status}; }catch(e){ S.mailSt={ready:false,from:"",err:"net"}; } return S.mailSt; }
 const payTxt=()=>{ const B=S.cfg.billing, L=[]; if(B.upi) L.push("UPI: "+B.upi); if(B.acct) L.push("Bank: "+[B.acctName,B.bankName,"A/c "+B.acct,B.ifsc&&"IFSC "+B.ifsc].filter(Boolean).join(", ")); return L.length?"Payment details:\n"+L.join("\n"):""; };
-const sign=()=>{ const C=S.cfg.company; return "Regards,\n"+["Team StayVize",C.legalName||C.name,[C.phone,C.accountsEmail].filter(Boolean).join(" | ")].filter(Boolean).join("\n"); };
+const TEAMS={Accounts:"accounts@stayvize.com",Sales:"sales@stayvize.com",OTA:"ota@stayvize.com",HR:"hr@stayvize.com",Support:"support@stayvize.com",Billing:"billing@stayvize.com"};
+const sign=(t)=>{ const C=S.cfg.company; t=t||"Support"; return "Regards,\n"+t+" Team\n"+[C.legalName||C.name||"StayVize",[C.phone,TEAMS[t]||C.accountsEmail].filter(Boolean).join(" | ")].filter(Boolean).join("\n"); };
 const ACC=()=>S.cfg.company.accountsEmail||"accounts@stayvize.com", SALES=()=>S.cfg.company.salesEmail||"sales@stayvize.com", OTAM=()=>S.cfg.company.otaEmail||"ota@stayvize.com", HRM=()=>S.cfg.company.hrEmail||"hr@stayvize.com";
 const rsx=n=>"Rs "+Math.round(+n||0).toLocaleString("en-IN");
 
@@ -2021,32 +2022,32 @@ async function autoSend(o){ const st=await mailStatus(); if(!st||!st.ready||!o.t
 const cl=id=>S.cfg.clients.find(c=>c.id===id)||{};
 function invMail(id){ const i=invList().find(x=>x.id===id)||accAll("inv").find(x=>x.id===id); if(!i) return null; const c=cl(i.client), C=S.cfg.company, calc=invCalc(i), due=i.bal!=null&&i.bal>0?i.bal:calc.net;
   return {title:"Email invoice "+i.no,kind:"invoice",reply:ACC(),ref:i.id,to:c.email||"",subject:`Invoice ${i.no} from ${C.name||"StayVize"} – ${rsx(due)}`,
-    text:`Hello ${c.person||c.name||""},\n\nPlease find attached invoice ${i.no} dated ${fmtDate(i.date)} for ${rsx(due)}${i.due?", due on "+fmtDate(i.due):""}.\n\n${payTxt()}\n\nPlease share the UTR or payment screenshot after paying.\n\n${sign()}`,
+    text:`Hello ${c.person||c.name||""},\n\nPlease find attached invoice ${i.no} dated ${fmtDate(i.date)} for ${rsx(due)}${i.due?", due on "+fmtDate(i.due):""}.\n\n${payTxt()}\n\nPlease share the UTR or payment screenshot after paying.\n\n${sign("Accounts")}`,
     attach:()=>invoicePDF(accAll("inv").find(x=>x.id===id)||i),attName:"Invoice_"+i.no+".pdf"}; }
 function quoMail(id){ const q=(typeof quoList==="function"?quoList():accAll("quo")).find(x=>x.id===id); if(!q) return null; const c=cl(q.client), C=S.cfg.company, calc=invCalc(q);
   return {title:"Email quotation "+q.no,kind:"quote",reply:SALES(),ref:q.id,to:c.email||"",subject:`Quotation ${q.no} from ${C.name||"StayVize"}`,
-    text:`Hello ${c.person||c.name||""},\n\nThank you for your interest in ${C.name||"StayVize"}. Please find attached our quotation ${q.no} for ${rsx(calc.total)}${q.due?", valid until "+fmtDate(q.due):""}.\n\nHappy to answer any questions or walk you through it on a call.\n\n${sign()}`,
+    text:`Hello ${c.person||c.name||""},\n\nThank you for your interest in ${C.name||"StayVize"}. Please find attached our quotation ${q.no} for ${rsx(calc.total)}${q.due?", valid until "+fmtDate(q.due):""}.\n\nHappy to answer any questions or walk you through it on a call.\n\n${sign("Sales")}`,
     attach:()=>invoicePDF(Object.assign({},accAll("quo").find(x=>x.id===id)||q,{_q:true})),attName:"Quotation_"+q.no+".pdf"}; }
 function rcpMail(id){ const p=accAll("pay").find(x=>x.id===id); if(!p) return null; const c=cl(p.client), inv=p.inv&&accAll("inv").find(i=>i.id===p.inv);
   return {title:"Email receipt "+(p.no||""),kind:"receipt",reply:ACC(),ref:p.id,to:c.email||"",subject:`Payment received – ${rsx(p.amt)}${inv?" against invoice "+inv.no:""}`,
-    text:`Hello ${c.person||c.name||""},\n\nThank you! We have received ${rsx(p.amt)} on ${fmtDate(p.date)} by ${p.mode}${p.ref?" (ref "+p.ref+")":""}${inv?" against invoice "+inv.no:""}. The receipt is attached.\n\n${sign()}`,
+    text:`Hello ${c.person||c.name||""},\n\nThank you! We have received ${rsx(p.amt)} on ${fmtDate(p.date)} by ${p.mode}${p.ref?" (ref "+p.ref+")":""}${inv?" against invoice "+inv.no:""}. The receipt is attached.\n\n${sign("Accounts")}`,
     attach:()=>receiptPDF(p),attName:"Receipt_"+(p.no||"payment")+".pdf"}; }
 function slipMail(){ const d=slipData(); if(!d) return null; const C=S.cfg.company, mon=MONTHS[S.m]+" "+S.y;
   return {title:"Email payslip – "+d.e.name,kind:"payslip",reply:HRM(),ref:d.e.id+"@"+S.y+"-"+(S.m+1),to:d.e.email||"",subject:`Payslip for ${mon} – ${C.name||"StayVize"}`,
-    text:`Hello ${d.e.name},\n\nPlease find attached your payslip for ${mon}.\n\nNet pay: ${rsx(d.s.net)}\n\nFor any question about your salary, reply to this email.\n\n${sign()}`,
+    text:`Hello ${d.e.name},\n\nPlease find attached your payslip for ${mon}.\n\nNet pay: ${rsx(d.s.net)}\n\nFor any question about your salary, reply to this email.\n\n${sign("HR")}`,
     attach:()=>payslipPDF([slipData()],`Payslip_${d.e.name.replace(/\s+/g,"_")}_${MS[S.m]}_${S.y}.pdf`),attName:`Payslip_${d.e.name.replace(/\s+/g,"_")}_${MS[S.m]}_${S.y}.pdf`}; }
 function confMail(){ const D=S.cf; if(!D) return null; const c=cl(D.client), C=S.cfg.company; const keep=JSON.parse(JSON.stringify(D));
   return {title:"Email service confirmation",kind:"confirmation",reply:SALES(),ref:D.client+"@"+D.date,to:c.email||"",subject:`Service confirmation – ${C.name||"StayVize"} and ${c.name||""}`,
-    text:`Hello ${c.person||c.name||""},\n\nThank you for choosing ${C.name||"StayVize"}. Please find attached the service confirmation with the services and rates we agreed, effective ${fmtDate(D.date)}.\n\nPlease sign and send it back to confirm.\n\n${sign()}`,
+    text:`Hello ${c.person||c.name||""},\n\nThank you for choosing ${C.name||"StayVize"}. Please find attached the service confirmation with the services and rates we agreed, effective ${fmtDate(D.date)}.\n\nPlease sign and send it back to confirm.\n\n${sign("Sales")}`,
     attach:()=>{ const b=S.cf; S.cf=keep; try{ confPDF(); } finally{ S.cf=b; } },attName:"Confirmation_"+String(c.name||"client").replace(/[^\w]+/g,"_")+".pdf",after:()=>{ S.cf=keep; }}; }
 function agMail(id){ const g=(S.cfg.agreements||[]).find(x=>x.id===id); if(!g) return null; const c=cl(g.client), C=S.cfg.company;
   return {title:"Email agreement",kind:"agreement",reply:SALES(),ref:g.id,to:c.email||"",subject:`${g.title||"Service agreement"} – ${C.name||"StayVize"} and ${c.name||""}`,
-    text:`Hello ${c.person||c.name||""},\n\nPlease find attached the ${String(g.title||"service agreement").toLowerCase()} between ${C.legalName||C.name} and ${c.name||"your hotel"}${g.start?", from "+fmtDate(g.start):""}${g.end?" to "+fmtDate(g.end):""}.\n\nPlease sign, stamp and send back a scanned copy.\n\n${sign()}`,
+    text:`Hello ${c.person||c.name||""},\n\nPlease find attached the ${String(g.title||"service agreement").toLowerCase()} between ${C.legalName||C.name} and ${c.name||"your hotel"}${g.start?", from "+fmtDate(g.start):""}${g.end?" to "+fmtDate(g.end):""}.\n\nPlease sign, stamp and send back a scanned copy.\n\n${sign("Sales")}`,
     attach:()=>window.__svExt.agPDF(id),attName:"Agreement_"+String(c.name||"client").replace(/[^\w]+/g,"_")+".pdf"}; }
 function otaMail(cid){ const c=cl(cid), r=S.cfg.otaTrack&&S.cfg.otaTrack[cid]; if(!r) return null; const names=(S.cfg.otaNames&&S.cfg.otaNames.length)?S.cfg.otaNames:Object.keys(r.o);
   const L=names.filter(n=>r.o[n]&&r.o[n].st!=="Not needed").map(n=>{ const o=r.o[n]; return `• ${n}: ${o.st}${o.lid?" (ID "+o.lid+")":""}${o.url?"\n  "+o.url:""}`; }); const live=names.filter(n=>r.o[n]&&r.o[n].st==="Live").length;
   return {title:"Email OTA status",kind:"ota",reply:OTAM(),ref:cid+"@"+todayIso(),to:c.email||"",subject:`OTA listing update – ${c.name||""}`,
-    text:`Hello ${c.person||c.name||""},\n\nHere is the OTA listing status for ${c.name||"your hotel"} as of ${fmtDate(todayIso())}: ${live} of ${L.length} live.\n\n${L.join("\n")}\n\n${sign()}`}; }
+    text:`Hello ${c.person||c.name||""},\n\nHere is the OTA listing status for ${c.name||"your hotel"} as of ${fmtDate(todayIso())}: ${live} of ${L.length} live.\n\n${L.join("\n")}\n\n${sign("OTA")}`}; }
 const DOC={inv:invMail,quo:quoMail,rcp:rcpMail,slip:slipMail,conf:confMail,ag:agMail,ota:otaMail};
 window.__svMail={open:(k,id)=>{ const o=DOC[k]&&DOC[k](id); if(!o){ toast("Nothing to email"); return; } mailStatus(); mailDlg(o); }};
 
@@ -2084,7 +2085,7 @@ document.addEventListener("click",async ev=>{ const t=ev.target.closest("[data-x
   if(a==="open") return window.__svMail.open(t.dataset.k,t.dataset.id);
   if(a==="close"){ const o=S.mo; closeDlg(); if(o&&o.kind==="confirmation"&&o.after) o.after(); S.mo=null; return; }
   if(a==="send") return mailSend();
-  if(a==="test"){ const C=S.cfg.company; mailDlg({title:"Send a test email",kind:"test",to:MC().summaryTo||C.accountsEmail||"",subject:"Test email from the StayVize Business Desk",text:"This is a test email from the StayVize Business Desk.\n\nIf you can read this, email is working.\n\n"+sign()}); return; }
+  if(a==="test"){ const C=S.cfg.company; mailDlg({title:"Send a test email",kind:"test",to:MC().summaryTo||C.accountsEmail||"",subject:"Test email from the StayVize Business Desk",text:"This is a test email from the StayVize Business Desk.\n\nIf you can read this, email is working.\n\n"+sign("Support")}); return; }
   if(a==="recheck"){ S.mailSt=null; await mailStatus(true); return render(); }
   if(a==="log"){ const r=await sb("GET","/mail/log?limit=60"); const L=r.ok&&Array.isArray(r.json)?r.json:[]; const box=document.getElementById("xm-log"); if(!box) return;
     const KN={invoice:"Invoice",quote:"Quotation",receipt:"Receipt",payslip:"Payslip",confirmation:"Confirmation",agreement:"Agreement",ota:"OTA status",due:"Reminder (due)",overdue:"Reminder (overdue)",summary:"Daily summary",test:"Test",other:"Other"};
@@ -2100,6 +2101,7 @@ document.addEventListener("change",ev=>{ const t=ev.target, k=t.dataset.xmf; if(
 (function(){
 const WDEF={auto:{invoice:false,receipt:false,due:false,overdue:false}};
 const WC=()=>{ const c=S.cfg; c.wa=Object.assign({},WDEF,c.wa||{}); c.wa.auto=Object.assign({},WDEF.auto,c.wa.auto||{}); return c.wa; };
+const WTEAM=k=>({invoice:"Accounts",receipt:"Accounts",reminder:"Accounts",quote:"Sales",confirmation:"Sales",agreement:"Sales",ota:"OTA",payslip:"HR"})[k]||"Support";
 const xb=(label,a,cls,extra)=>`<button class="btn ${cls||""}" data-xw="${a}" ${extra||""} type="button">${label}</button>`;
 const online=()=>typeof TOK!=="undefined"&&TOK&&S.user;
 const rsx=n=>"Rs "+Math.round(+n||0).toLocaleString("en-IN");
@@ -2118,15 +2120,15 @@ const payLine=()=>{ const B=S.cfg.billing; return B.upi?"Pay by UPI: "+B.upi+"."
 const hi=c=>c.person||c.name||"";
 function M_inv(id){ const i=invList().find(x=>x.id===id); if(!i) return null; const c=cl(i.client), due=i.bal>0?i.bal:i.c.net;
   return {title:"WhatsApp invoice "+i.no,kind:"invoice",ref:i.id,phone:c.phone,name:c.name,template:"sv_desk_invoice",vars:[hi(c),i.no,co(),rsx(due),i.due?fmtDate(i.due):"on receipt","{link}"],pdf:()=>invoicePDF(accAll("inv").find(x=>x.id===id)),
-    text:`Hello ${hi(c)},\n\nYour invoice ${i.no} from ${co()} for ${rsx(due)} is attached${i.due?", due on "+fmtDate(i.due):""}.\n\n${payLine()}\nPlease share the UTR or payment screenshot after paying.\n\nThank you,\n${S.cfg.company.signatory||co()}`}; }
+    text:`Hello ${hi(c)},\n\nYour invoice ${i.no} from ${co()} for ${rsx(due)} is attached${i.due?", due on "+fmtDate(i.due):""}.\n\n${payLine()}\nPlease share the UTR or payment screenshot after paying.\n\nThank you,\nAccounts Team, ${co()}`}; }
 function M_rem(id){ const i=invList().find(x=>x.id===id); if(!i) return null; const c=cl(i.client), late=i.due&&i.due<todayIso();
   return {title:"WhatsApp payment reminder",kind:late?"overdue":"due",ref:i.id+"@m"+todayIso(),phone:c.phone,name:c.name,template:"sv_desk_reminder",vars:[hi(c),i.no,rsx(i.bal),i.due?fmtDate(i.due)+(late?" (overdue)":""):"-",payLine(),co()],
-    text:`Hello ${hi(c)},\n\nThis is a reminder that invoice ${i.no} for ${rsx(i.bal)} ${late?"was":"is"} due on ${i.due?fmtDate(i.due):"-"}.\n${payLine()}\n\nIf you have already paid, please ignore this message.\n\nThank you,\n${co()}`}; }
+    text:`Hello ${hi(c)},\n\nThis is a reminder that invoice ${i.no} for ${rsx(i.bal)} ${late?"was":"is"} due on ${i.due?fmtDate(i.due):"-"}.\n${payLine()}\n\nIf you have already paid, please ignore this message.\n\nThank you,\nAccounts Team, ${co()}`}; }
 function M_rcp(id){ const p=accAll("pay").find(x=>x.id===id); if(!p) return null; const c=cl(p.client);
   return {title:"WhatsApp receipt "+(p.no||""),kind:"receipt",ref:p.id,phone:c.phone,name:c.name,template:"sv_desk_receipt",vars:[hi(c),rsx(p.amt),fmtDate(p.date),p.no||"-","{link}",co()],pdf:()=>receiptPDF(p),
     text:`Hello ${hi(c)},\n\nThank you! We have received ${rsx(p.amt)} on ${fmtDate(p.date)}${p.ref?" (ref "+p.ref+")":""}. Receipt ${p.no||""} is attached.\n\n${co()}`}; }
 function M_doc(kind,label,c,pdf,extra){ return Object.assign({title:"WhatsApp "+label,kind,phone:c.phone,name:c.name,template:"sv_desk_document",vars:[hi(c),co(),label,"{link}"],pdf,
-    text:`Hello ${hi(c)},\n\nPlease find the ${label} from ${co()} attached.\n\nThank you,\n${S.cfg.company.signatory||co()}`},extra||{}); }
+    text:`Hello ${hi(c)},\n\nPlease find the ${label} from ${co()} attached.\n\nThank you,\n${WTEAM(kind)} Team, ${co()}`},extra||{}); }
 function M_quo(id){ const q=(typeof quoList==="function"?quoList():accAll("quo")).find(x=>x.id===id); if(!q) return null; return M_doc("quote","quotation "+q.no,cl(q.client),()=>invoicePDF(Object.assign({},accAll("quo").find(x=>x.id===id)||q,{_q:true})),{ref:q.id}); }
 function M_conf(){ const D=S.cf; if(!D) return null; const keep=JSON.parse(JSON.stringify(D)); return M_doc("confirmation","service confirmation",cl(D.client),()=>{ const b=S.cf; S.cf=keep; try{ confPDF(); } finally{ S.cf=b; } },{ref:D.client+"@"+D.date}); }
 function M_ag(id){ const g=(S.cfg.agreements||[]).find(x=>x.id===id); if(!g) return null; return M_doc("agreement",String(g.title||"service agreement").toLowerCase(),cl(g.client),()=>window.__svExt.agPDF(id),{ref:g.id}); }
